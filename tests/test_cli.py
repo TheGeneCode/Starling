@@ -15,7 +15,7 @@ import pytest
 import starling
 import starling.cli
 import starling.update_check
-from starling.cli import apply_default_command, build_parser, main
+from starling.cli import ICON_CREDIT, apply_default_command, build_parser, main
 from starling.reader import ReadOptions
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -440,7 +440,9 @@ def test_main_version_prints_package_version(
     with pytest.raises(SystemExit) as exc_info:
         main(["--version"])
     assert exc_info.value.code == 0
-    assert capsys.readouterr().out.strip() == f"starling {starling.__version__}"
+    lines = capsys.readouterr().out.splitlines()
+    # Line 1 stays machine-parseable; the artist credit follows it (GNU --version convention).
+    assert lines == [f"starling {starling.__version__}", ICON_CREDIT]
 
 
 def test_main_help_lists_version_flag(

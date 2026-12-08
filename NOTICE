@@ -1,0 +1,13 @@
+Starling
+Copyright (C) TheGeneCode. Code licensed under GPL-3.0-or-later; see LICENSE.
+
+Artwork
+-------
+The Starling icon and artwork are (c) Sidney Goulet (https://danedear.com),
+used with permission. All rights reserved. The artwork is NOT licensed under
+the GPL and may not be reused or modified outside Starling without the
+artist's permission. This covers:
+
+  resources/icons/starling.png
+  src/starling/resources/starling.ico
+  docs/social-preview.png (derived from the icon)

@@ -28,6 +28,9 @@ examples:
 """
 
 
+ICON_CREDIT: Final = "Icon art by Sidney Goulet (https://danedear.com), used with permission."
+
+
 class _VersionAction(argparse.Action):
     """
     `--version`, resolving the version only when the flag is given.
@@ -55,7 +58,9 @@ class _VersionAction(argparse.Action):
     ) -> None:
         from starling import __version__  # noqa: PLC0415
 
+        # GNU --version convention: name + version on line 1, credits/notices after.
         print(f"starling {__version__}")
+        print(ICON_CREDIT)
         parser.exit()
 
 

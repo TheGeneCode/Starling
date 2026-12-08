@@ -5,7 +5,7 @@ description = "Read saved articles aloud — turn article text into narrated aud
 readme = "README.md"
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [
     { name = "TheGeneCode", email = "1274287+TheGeneCode@users.noreply.github.com" },
 ]
@@ -87,6 +87,7 @@ include = [
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
+    "NOTICE",
     "pyproject.toml",
 ]
 

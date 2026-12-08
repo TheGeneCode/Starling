@@ -30,6 +30,7 @@ Read saved articles aloud. Starling turns `.txt` articles into narrated `.wav` f
 - [Updates](#updates)
 - [Troubleshooting](#troubleshooting)
 - [Developer Setup](#developer-setup)
+- [Credits](#credits)
 - [License](#license)
 
 ---
@@ -586,6 +587,12 @@ Tests never touch the network or real credentials, and the update check is disab
 
 ---
 
+## Credits
+
+The Starling icon and artwork are by **[Sidney Goulet](https://danedear.com)**. Want art for your own project? See more of her work at [danedear.com](https://danedear.com).
+
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+The code is GPL-3.0-or-later, see [LICENSE](LICENSE).
+
+The icon artwork (`resources/icons/starling.png`, `src/starling/resources/starling.ico`, and the images derived from them in `docs/`) is © Sidney Goulet, used with permission. It is **not** covered by the GPL. See [NOTICE](NOTICE). If you fork or redistribute Starling under your own name, replace the icons.
