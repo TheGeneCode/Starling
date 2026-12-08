@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
+- Credit for the icon artist, Sidney Goulet ([danedear.com](https://danedear.com)), in the README, a new `NOTICE` file shipped in the wheel, and `starling --version`. The artwork is © her, used with permission, and is not covered by the GPL.
 - A personal pronunciation guide: list words the voice mispronounces in `pronunciations.toml` (e.g. `SCOTUS = "Scotus"`) and `starling read` rewrites them before synthesis. Set `STARLING_PRONUNCIATIONS` to keep the file elsewhere.
 - `starling read` ends with a list of every file that failed and why, and
   `read --pause-on-error` waits for Enter before closing when anything failed. The reader
@@ -139,7 +142,8 @@ installable command-line tool.
 
 - test release
 
-[Unreleased]: https://github.com/TheGeneCode/Starling/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/TheGeneCode/Starling/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/TheGeneCode/Starling/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/TheGeneCode/Starling/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/TheGeneCode/Starling/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/TheGeneCode/Starling/compare/v0.0.2...v0.1.0
