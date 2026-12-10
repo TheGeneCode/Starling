@@ -598,4 +598,4 @@ The Starling icon and artwork are by **[Sidney Goulet](https://danedear.com)**. 
 
 The code is GPL-3.0-or-later, see [LICENSE](LICENSE).
 
-The icon artwork (`resources/icons/starling.png`, `src/starling/resources/starling.ico`, and the images derived from them in `docs/`) is © Sidney Goulet, used with permission. It is **not** covered by the GPL. See [NOTICE](NOTICE). If you fork or redistribute Starling under your own name, replace the icons.
+The icon artwork (`resources/icons/starling.png`, `src/starling/resources/starling.ico` and `starling.png`, and the images derived from them in `docs/`) is © Sidney Goulet, used with permission. It is **not** covered by the GPL. See [NOTICE](NOTICE). If you fork or redistribute Starling under your own name, replace the icons.

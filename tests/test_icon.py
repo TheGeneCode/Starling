@@ -65,7 +65,7 @@ def test_apply_window_icon_survives_tclerror() -> None:
         def iconbitmap(self, path: str) -> None:
             raise tk.TclError("wrong # args")
 
-    starling.capture.apply_window_icon(FakeRoot())
+    starling.capture.apply_window_icon(FakeRoot(), platform="win32")
 
 
 def test_apply_window_icon_survives_oserror_raised_directly_by_iconbitmap() -> None:
@@ -75,7 +75,7 @@ def test_apply_window_icon_survives_oserror_raised_directly_by_iconbitmap() -> N
         def iconbitmap(self, path: str) -> None:
             raise OSError("bad icon format")
 
-    starling.capture.apply_window_icon(FakeRoot())
+    starling.capture.apply_window_icon(FakeRoot(), platform="win32")
 
 
 def test_apply_window_icon_does_not_swallow_other_exception_types() -> None:
@@ -92,7 +92,7 @@ def test_apply_window_icon_does_not_swallow_other_exception_types() -> None:
             raise ValueError("unexpected")
 
     with pytest.raises(ValueError, match="unexpected"):
-        starling.capture.apply_window_icon(FakeRoot())
+        starling.capture.apply_window_icon(FakeRoot(), platform="win32")
 
 
 def test_apply_window_icon_is_idempotent_on_the_same_root(tk_root) -> None:
@@ -112,3 +112,47 @@ def test_capture_window_builds_when_the_icon_is_missing(
     monkeypatch.setattr(starling.capture, "as_file", _missing)
     window = starling.capture.CaptureWindow(tmp_config, root=tk_root, clipboard_read=lambda: "")
     assert window.root is tk_root
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_apply_window_icon_uses_the_png_off_windows(
+    monkeypatch: pytest.MonkeyPatch, tk_root, platform: str
+) -> None:
+    """A real Tk must load the packaged PNG, and iconphoto must get it as the default."""
+    calls: list[tuple[bool, int, int]] = []
+
+    def _record(default: bool, image) -> None:
+        calls.append((default, image.width(), image.height()))
+
+    monkeypatch.setattr(tk_root, "iconphoto", _record)
+    starling.capture.apply_window_icon(tk_root, platform=platform)
+    assert calls == [(True, 256, 256)]
+
+
+@pytest.mark.parametrize("content", [None, b"not a png"], ids=["missing", "corrupt"])
+def test_apply_window_icon_survives_a_bad_png_off_windows(
+    monkeypatch: pytest.MonkeyPatch, tk_root, tmp_path, content: bytes | None
+) -> None:
+    """Real Tk rejects the file inside PhotoImage, which must stay inside the guard."""
+    png = tmp_path / "resources" / "starling.png"
+    png.parent.mkdir()
+    if content is not None:
+        png.write_bytes(content)
+    calls: list[object] = []
+
+    monkeypatch.setattr(starling.capture, "files", lambda _package: tmp_path)
+    monkeypatch.setattr(tk_root, "iconphoto", lambda *args: calls.append(args))
+    starling.capture.apply_window_icon(tk_root, platform="linux")
+    assert calls == []
+
+
+def test_apply_window_icon_gives_iconbitmap_the_ico_on_windows() -> None:
+    """A wrong path would raise TclError, be swallowed, and silently lose the icon."""
+    paths: list[str] = []
+
+    class FakeRoot:
+        def iconbitmap(self, path: str) -> None:
+            paths.append(path)
+
+    starling.capture.apply_window_icon(FakeRoot(), platform="win32")
+    assert [path.endswith("starling.ico") for path in paths] == [True]

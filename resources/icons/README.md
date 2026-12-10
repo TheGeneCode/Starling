@@ -9,10 +9,11 @@
 | File | Committed | Shipped in the wheel | Role |
 |---|---|---|---|
 | `resources/icons/starling.png` | yes | no | Source art. 1024x1024 RGBA PNG, transparent background. |
-| `src/starling/resources/starling.ico` | yes | **yes** | Generated. The only file any code reads. |
+| `src/starling/resources/starling.ico` | yes | **yes** | Generated. Window icon on Windows. |
+| `src/starling/resources/starling.png` | yes | **yes** | Generated, 256x256. Window icon on macOS and Linux. |
 
-The `.ico` lives inside the package, not here, so that
-`importlib.resources.files("starling")` resolves it identically in an editable
+The generated icons live inside the package, not here, so that
+`importlib.resources.files("starling")` resolves them identically in an editable
 development install and in an installed wheel.
 
 ## Requirements for a replacement icon
@@ -27,7 +28,7 @@ development install and in an installed wheel.
 
 1. Overwrite `resources/icons/starling.png`.
 2. Run `uv run python scripts/make_icon.py`.
-3. Commit both binaries. No Python source changes are required.
+3. Commit all three binaries. No Python source changes are required.
 
 `make_icon.py` emits the standard Windows sizes: 16, 24, 32, 48, 64, 128, 256.
 `root.iconbitmap()` requires a real multi-size `.ico`; a renamed PNG will not work.

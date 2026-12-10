@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On macOS and Linux, `capture` started without a terminal opens one for the reader, or shows
   a dialog when none can be opened.
 - CI runs on macOS, and runs the capture-window tests on Linux under a virtual display.
+- The capture window has the Starling icon on macOS and Linux, not only on Windows.
 
 ### Fixed
 

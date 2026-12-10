@@ -28,16 +28,6 @@
                 }
             }
         ],
-        "./scripts/make_icon.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 35,
-                    "endColumn": 42,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./scripts/make_social_preview.py": [
             {
                 "code": "reportReturnType",

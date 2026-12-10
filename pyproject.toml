@@ -76,7 +76,7 @@ packages = ["src/starling"]
 # Belt-and-braces: hatchling already includes non-.py files under the package directory,
 # but this pins the intent so a future exclude rule cannot silently drop the icon.
 # The real guarantee is the wheel-contents assertion in .github/workflows/ci.yml.
-artifacts = ["src/starling/resources/*.ico"]
+artifacts = ["src/starling/resources/*.ico", "src/starling/resources/*.png"]
 
 [tool.hatch.build.targets.sdist]
 include = [

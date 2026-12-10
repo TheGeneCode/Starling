@@ -41,5 +41,4 @@ Allow features for the user to easily adjust usage of families as needed, e.g. p
       it → the "no terminal window could be opened" dialog.
    5. GNOME on Wayland with only `wl-clipboard`: watch for flicker or focus stealing while
       the window polls `wl-paste` 10×/s.
-
-   Also not done: a window icon off Windows (`iconphoto` with a PNG).
+   6. macOS and Linux: the Starling icon shows on the capture window (Dock or taskbar).

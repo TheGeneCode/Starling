@@ -48,6 +48,7 @@ WINDOW_TITLE: Final = "Starling Capture"
 ENTRY_MAX_LENGTH: Final = 92
 ICON_PACKAGE: Final = "starling"
 ICON_RESOURCE: Final = ("resources", "starling.ico")
+ICON_PHOTO_RESOURCE: Final = ("resources", "starling.png")
 CLIPBOARD_HELP: Final = (
     "Error: could not read the clipboard. On Linux, install xclip or xsel (X11) or "
     "wl-clipboard (Wayland) with your package manager, then run `starling capture` again."
@@ -119,23 +120,34 @@ def update_entry(entry: tk.Entry, text: str) -> None:
     entry.config(state="disabled")
 
 
-def apply_window_icon(root: tk.Tk) -> None:
+def apply_window_icon(root: tk.Tk, platform: str = sys.platform) -> None:
     """
     Give the window a title-bar and taskbar icon, or leave Tk's default in place.
 
-    ``iconbitmap`` is Windows-only -- it raises TclError on every other platform -- and
-    the packaged resource could be missing from an unusually built wheel. Neither is a
-    reason to refuse to open the capture window, so both are swallowed.
+    Windows takes the multi-size .ico through ``iconbitmap``, which does not accept that
+    format elsewhere; macOS and Linux take a PNG through ``iconphoto``. The packaged
+    resource could be missing from an unusually built wheel, or Tk could reject it.
+    Neither is a reason to refuse to open the capture window, so both are swallowed.
 
     ``as_file`` is a no-op passthrough for a normal directory install, returning the real
     path; it only materializes a temporary file for a zipimport, which Starling does not
-    use. Tk reads the .ico eagerly inside ``iconbitmap``, so the path only has to be
-    valid for the duration of the ``with`` block either way.
+    use. Tk reads the file eagerly, so the path only has to be valid for the duration of
+    the ``with`` block either way.
     """
+    windows = platform == "win32"
     with contextlib.suppress(OSError, tk.TclError):
-        resource = files(ICON_PACKAGE).joinpath(*ICON_RESOURCE)
+        resource = files(ICON_PACKAGE).joinpath(
+            *(ICON_RESOURCE if windows else ICON_PHOTO_RESOURCE)
+        )
         with as_file(resource) as icon_path:
-            root.iconbitmap(str(icon_path))
+            if windows:
+                root.iconbitmap(str(icon_path))
+            else:
+                # tk is only None without tkinter, and then there is no root to pass in.
+                photo = tk.PhotoImage(  # pyright: ignore[reportOptionalMemberAccess]
+                    master=root, file=str(icon_path)
+                )
+                root.iconphoto(True, photo)
 
 
 def show_message(message: str) -> None:
