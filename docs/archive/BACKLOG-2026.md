@@ -3,6 +3,50 @@
 Closed items moved out of [`../BACKLOG.md`](../BACKLOG.md), which holds open work only.
 Newest first. Issue numbers stay permanent; grep this folder for the number.
 
+### 21. `CLAUDE.md` cites a seam that no longer exists — filed 2026-12-10
+
+`.claude/CLAUDE.md`, "Injectable seams", gives `CaptureWindow(clipboard_read=pyperclip.paste,
+on_close=…)` as an example. `on_close` was removed on 2026-12-10; the launch seam is now
+`run_capture(launch=launch_reader, notify=show_message)`.
+
+Closed 2026-12-10. The seam list now cites `run_capture(launch=launch_reader,
+notify=show_message)`.
+
+### 20. `FUTURE-IDEAS.md` item 5 points at a file git ignores — filed 2026-12-10
+
+It sends the reader to the gitignored macOS/Linux capture plan for the
+real-desktop checklist, but `.gitignore` excludes `/plans`, so no clone has it. Fix: copy the
+five checks into item 5 and drop the reference.
+
+Closed 2026-12-10. The five checks are inline in item 5, and
+`test_tracked_docs_do_not_point_into_gitignored_plans` fails on any tracked `.md` citing
+a path under the gitignored plans folder.
+
+### 19. Ctrl-C can kill a same-terminal reader before it has finished exiting — filed 2026-12-10
+
+`launch_reader` in `src/starling/launch.py` runs the reader with `subprocess.run` off Windows.
+Ctrl-C reaches both processes; the standard library gives the child about 0.25 s to exit, then
+kills it. A reader still unwinding (spinner thread, client shutdown) is cut off. Found by reading
+the code on 2026-12-10, not reproduced; Windows is unaffected. Likely fix: use `Popen` and keep
+waiting after the `KeyboardInterrupt`.
+
+Closed 2026-12-10. `run_in_foreground` in `launch.py` uses `Popen` and keeps waiting
+after the first Ctrl-C; a second kills the reader and returns 130. Signal deaths map to
+128+N. Real-terminal check: FUTURE-IDEAS item 5, check 2.
+
+### 6. Release tooling forked from MeadowLark and drifting — filed 2026-09-18
+
+`scripts/release.ps1` (136 lines vs MeadowLark's 78), `scripts/make_icon.py`,
+`scripts/make_social_preview.py` and `.github/workflows/release.yml` (80 vs 55 lines) began as
+copies of MeadowLark's and have diverged in both directions. Each release-process fix now lands
+in one repo. The 2026-11 public-repo hardening converged the two `release.yml` files on one shape;
+`release.ps1`, `make_icon.py` and `make_social_preview.py` still differ. Which copy is newer is
+recorded in `docs/RELEASING.md` (Starling's, 2026-09-24), so the next fix starts from it.
+
+Closed 2026-12-10 as not a Starling defect: it is cross-repo drift, now tracked in the
+maintainer's private cross-repo backlog. `docs/RELEASING.md` § Shared ancestry still says
+which copy to start from.
+
 ### 16. One transient Google error fails the whole article and drops its finished chunks — filed 2026-11-11
 
 Found 2026-11-11, when an article failed on `503 The service is currently unavailable`.
@@ -76,7 +120,7 @@ them as raw PCM and wraps the result in a new header. So every output had a stra
 byte 44 and one more at each chunk join, each played as about 22 samples of noise, a short click.
 The San Luis Valley ranch `.wav` has them at bytes 44 and 12,172,888 (about 4:13).
 
-Closed 2026-10-09, fixed per `plans/strip-chunk-wav-headers.md`. `synthesize_text` now passes
+Closed 2026-10-09, fixed per its local implementation plan. `synthesize_text` now passes
 each chunk through `wav_pcm_frames`, which reads the frames with `wave` and rejects a chunk whose
 format differs from the request. Existing .wav files keep their clicks; re-synthesize to remove
 them.
@@ -86,7 +130,7 @@ them.
 Reported: when an article failed to become a `.wav` the user did not find out, and only noticed
 when the article came round again in a later batch.
 
-Closed 2026-10-06, fixed per `plans/report-read-errors-hold-console.md`. `starling capture`
+Closed 2026-10-06, fixed per its local implementation plan. `starling capture`
 launches `read` in a `CREATE_NEW_CONSOLE` window that closed on exit, taking each mid-run error
 message with it, and `run_read` exited 0 regardless. `process_file` now returns a `FileResult`,
 and `run_read` ends with a list of every failed file and its reason (archive failures included)

@@ -7,6 +7,7 @@ Nothing here starts a process: `launch_reader` takes `popen`, `run`, `which`,
 
 from __future__ import annotations
 
+import inspect
 import io
 import os
 import shlex
@@ -25,9 +26,12 @@ from starling.launch import (
     macos_terminal_argv,
     owns_foreground_terminal,
     reader_argv,
+    run_in_foreground,
+    shell_exit_code,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
 
@@ -47,6 +51,50 @@ class FakeSpawn:
         if self.raises is not None:
             raise self.raises
         return subprocess.CompletedProcess(argv, self.returncode)
+
+
+class FakeProcess:
+    """Stand in for a Popen: each wait() pops the next scripted outcome (int or exception)."""
+
+    def __init__(self, *outcomes: int | BaseException) -> None:
+        self.outcomes = list(outcomes)
+        self.waits = 0
+        self.killed = 0
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.waits += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    def kill(self) -> None:
+        self.killed += 1
+
+
+def _popen_of(
+    process: FakeProcess, calls: list[tuple[list[str], dict[str, Any]]]
+) -> Callable[..., FakeProcess]:
+    def popen(argv: list[str], **kwargs: Any) -> FakeProcess:
+        calls.append((argv, kwargs))
+        return process
+
+    return popen
+
+
+class FakeForeground:
+    """Stand in for `foreground`: record the argv, then return or raise as told."""
+
+    def __init__(self, *, returncode: int = 0, raises: BaseException | None = None) -> None:
+        self.calls: list[list[str]] = []
+        self.returncode = returncode
+        self.raises = raises
+
+    def __call__(self, argv: Sequence[str]) -> int:
+        self.calls.append(list(argv))
+        if self.raises is not None:
+            raise self.raises
+        return self.returncode
 
 
 def _which(*found: str) -> Any:
@@ -136,32 +184,101 @@ def test_launch_windows_passes_confirm() -> None:
 
 def test_launch_same_terminal_waits_and_returns_reader_code() -> None:
     """Test that a foreground terminal runs the reader in place, without the pause flag."""
-    run = FakeSpawn(returncode=3)
+    foreground = FakeForeground(returncode=3)
+    run = FakeSpawn()
     popen = FakeSpawn()
 
-    result = launch_reader(platform="linux", has_terminal=_has_terminal, run=run, popen=popen)
+    result = launch_reader(
+        platform="linux", has_terminal=_has_terminal, run=run, popen=popen, foreground=foreground
+    )
 
-    assert run.calls == [(READ, {"check": False})]
+    assert foreground.calls == [READ]
+    assert run.calls == []
     assert popen.calls == []
     assert result == LaunchResult(LaunchOutcome.SAME_TERMINAL, 3)
 
 
 def test_launch_same_terminal_passes_confirm() -> None:
     """Test that confirm=True reaches the same-terminal reader."""
-    run = FakeSpawn()
+    foreground = FakeForeground()
 
-    launch_reader(confirm=True, platform="linux", has_terminal=_has_terminal, run=run)
+    launch_reader(confirm=True, platform="linux", has_terminal=_has_terminal, foreground=foreground)
 
-    assert run.calls[0][0] == [*READ, "--confirm"]
+    assert foreground.calls == [[*READ, "--confirm"]]
 
 
-def test_launch_same_terminal_ctrl_c_returns_130() -> None:
-    """Test that Ctrl-C during the read exits like a shell instead of with a traceback."""
-    run = FakeSpawn(raises=KeyboardInterrupt())
+def test_launch_same_terminal_defaults_to_run_in_foreground() -> None:
+    """Test that the real foreground runner is the default seam."""
+    assert inspect.signature(launch_reader).parameters["foreground"].default is run_in_foreground
 
-    result = launch_reader(platform="linux", has_terminal=_has_terminal, run=run)
 
-    assert result == LaunchResult(LaunchOutcome.SAME_TERMINAL, 130)
+def test_launch_same_terminal_ctrl_c_reaches_caller_only_past_foreground() -> None:
+    """Test that launch_reader no longer swallows Ctrl-C; run_in_foreground owns it."""
+    foreground = FakeForeground(raises=KeyboardInterrupt())
+
+    with pytest.raises(KeyboardInterrupt):
+        launch_reader(platform="linux", has_terminal=_has_terminal, foreground=foreground)
+
+
+# ---------------------------------------------------------------------------
+# run_in_foreground
+# ---------------------------------------------------------------------------
+
+
+def test_run_in_foreground_returns_reader_code() -> None:
+    """Test that the reader's code is returned and its stdio is inherited."""
+    process = FakeProcess(3)
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    assert run_in_foreground(READ, popen=_popen_of(process, calls)) == 3
+    assert calls == [(READ, {})]
+    assert process.killed == 0
+
+
+def test_run_in_foreground_keeps_waiting_after_ctrl_c() -> None:
+    """Test that the first Ctrl-C waits for the reader to unwind instead of killing it."""
+    process = FakeProcess(KeyboardInterrupt(), 130)
+
+    assert run_in_foreground(READ, popen=_popen_of(process, [])) == 130
+    assert process.waits == 2
+    assert process.killed == 0
+
+
+def test_run_in_foreground_returns_reader_code_after_ctrl_c() -> None:
+    """Test that the reader's own code wins over a forced 130 after one Ctrl-C."""
+    process = FakeProcess(KeyboardInterrupt(), 0)
+
+    assert run_in_foreground(READ, popen=_popen_of(process, [])) == 0
+    assert process.killed == 0
+
+
+def test_run_in_foreground_second_ctrl_c_kills() -> None:
+    """Test that a second Ctrl-C kills the reader and returns 130."""
+    process = FakeProcess(KeyboardInterrupt(), KeyboardInterrupt(), -9)
+
+    assert run_in_foreground(READ, popen=_popen_of(process, [])) == 130
+    assert process.killed == 1
+    assert process.waits == 3
+
+
+def test_run_in_foreground_third_ctrl_c_propagates() -> None:
+    """Test that a Ctrl-C while waiting for the killed reader escapes to the caller."""
+    process = FakeProcess(KeyboardInterrupt(), KeyboardInterrupt(), KeyboardInterrupt())
+
+    with pytest.raises(KeyboardInterrupt):
+        run_in_foreground(READ, popen=_popen_of(process, []))
+    assert process.killed == 1
+
+
+def test_run_in_foreground_maps_signal_death() -> None:
+    """Test that a reader killed by SIGTERM reports 143, as a shell would."""
+    assert run_in_foreground(READ, popen=_popen_of(FakeProcess(-15), [])) == 143
+
+
+@pytest.mark.parametrize(("code", "expected"), [(0, 0), (3, 3), (-2, 130), (-9, 137)])
+def test_shell_exit_code(code: int, expected: int) -> None:
+    """Test that signal deaths map to 128+N and ordinary codes pass through."""
+    assert shell_exit_code(code) == expected
 
 
 # ---------------------------------------------------------------------------

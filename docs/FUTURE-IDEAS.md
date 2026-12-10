@@ -28,7 +28,18 @@ Allow features for the user to easily adjust usage of families as needed, e.g. p
 
 5. **Full macOS and Linux support.** Code gaps closed (clipboard hint, same-terminal reader, new
    terminal when there is none, macOS + Xvfb CI). Remaining: try `capture` on real macOS and
-   Linux desktops (checklist in `plans/macos-linux-capture-support.md` § Verification, or under
-   `plans/complete/` once archived). Watch for:
-   - `wl-paste` polled 10×/s may flicker or steal focus on GNOME Wayland.
-   - A window icon off Windows (`iconphoto` with a PNG) is not done.
+   Linux desktops:
+   1. Linux X11 without `xclip`/`xsel`: `starling capture` → the install hint, exit 1, no
+      traceback.
+   2. Linux and macOS, from a terminal, `STARLING_CAPTURE_CONFIRM=true`: capture two
+      snippets, close → the reader runs in the same terminal, the y/n prompt accepts input,
+      and the shell prompt returns only after the reader exits. Ctrl-C during synthesis →
+      "Interrupted." prints before the shell prompt returns.
+   3. Same, started as `starling capture &` → a new terminal window opens for the reader.
+   4. Started without a terminal (Linux `.desktop` with `Terminal=false`; macOS via Finder or
+      `open`) → a new terminal window; on macOS the first run asks to control Terminal. Deny
+      it → the "no terminal window could be opened" dialog.
+   5. GNOME on Wayland with only `wl-clipboard`: watch for flicker or focus stealing while
+      the window polls `wl-paste` 10×/s.
+
+   Also not done: a window icon off Windows (`iconphoto` with a PNG).

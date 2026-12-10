@@ -51,7 +51,8 @@ pointers to it and must not be allowed to accumulate rules of their own.
 - **Injectable seams.** Functions that touch the outside world take the outside world as a
   parameter with a real default — `confirm_overwrite(prompt=input)`,
   `select_voice(rng=None)`, `run_voices(client=None)`,
-  `CaptureWindow(clipboard_read=pyperclip.paste, on_close=…)`,
+  `CaptureWindow(clipboard_read=pyperclip.paste)`,
+  `run_capture(launch=launch_reader, notify=show_message)`,
   `load_config(use_dotenv=True)`. New code that calls a network, a clock, a random source,
   or stdin adds the same kind of seam, so it can be tested without one.
 

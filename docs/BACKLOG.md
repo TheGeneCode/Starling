@@ -18,41 +18,12 @@ formatting issues in CHANGELOG.md", 2026-09-03, plus uncommitted `.claude/` chan
 
 ## Open
 
-### 19. Ctrl-C can kill a same-terminal reader before it has finished exiting
+### 5. `normalize_version` duplicates MeadowLark's
 
-`launch_reader` in `src/starling/launch.py` runs the reader with `subprocess.run` off Windows.
-Ctrl-C reaches both processes; the standard library gives the child about 0.25 s to exit, then
-kills it. A reader still unwinding (spinner thread, client shutdown) is cut off. Found by reading
-the code on 2026-12-10, not reproduced; Windows is unaffected. Likely fix: use `Popen` and keep
-waiting after the `KeyboardInterrupt`.
-
-### 5. `normalize_version` is byte-identical to MeadowLark's
-
-`src/starling/update_check.py:55` and MeadowLark `src/version_utils.py:51` are the same
-function. Recorded in `genekit/ledger/CANDIDATES.md` under `release-update-check` (2 sightings,
-one short of ripe). Nothing to do here until a third repo appears, except not to let the two
-copies diverge.
-
-### 6. Release tooling forked from MeadowLark and drifting
-
-`scripts/release.ps1` (136 lines vs MeadowLark's 78), `scripts/make_icon.py`,
-`scripts/make_social_preview.py` and `.github/workflows/release.yml` (80 vs 55 lines) began as
-copies of MeadowLark's and have diverged in both directions. Each release-process fix now lands
-in one repo. The 2026-11 public-repo hardening converged the two `release.yml` files on one shape;
-`release.ps1`, `make_icon.py` and `make_social_preview.py` still differ. Which copy is newer is
-recorded in `docs/RELEASING.md` (Starling's, 2026-09-24), so the next fix starts from it.
-
-### 20. `FUTURE-IDEAS.md` item 5 points at a file git ignores
-
-It sends the reader to `plans/macos-linux-capture-support.md` § Verification for the
-real-desktop checklist, but `.gitignore` excludes `/plans`, so no clone has it. Fix: copy the
-five checks into item 5 and drop the reference.
-
-### 21. `CLAUDE.md` cites a seam that no longer exists
-
-`.claude/CLAUDE.md`, "Injectable seams", gives `CaptureWindow(clipboard_read=pyperclip.paste,
-on_close=…)` as an example. `on_close` was removed on 2026-12-10; the launch seam is now
-`run_capture(launch=launch_reader, notify=show_message)`.
+`src/starling/update_check.py:55` and MeadowLark `src/version_utils.py:51` have the same logic;
+only the docstrings differ (checked 2026-12-10). Recorded in `genekit/ledger/CANDIDATES.md` under
+`release-update-check` (2 sightings, one short of ripe). Nothing to do here until a third repo
+appears, except not to let the two copies diverge.
 
 ## Closed
 

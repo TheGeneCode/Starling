@@ -28,6 +28,9 @@ _CREDENTIAL_SUFFIXES: Final = frozenset({".pem", ".key", ".p12"})
 _GITHUB: Final = REPO_ROOT / ".github"
 # A file in the maintainer's private workspace that no tracked document may cite.
 _PRIVATE_POINTER: Final = "backlog.txt"
+# `/plans` is gitignored, so a tracked doc citing `plans/...` is a dead link in every clone.
+# The lookbehind skips other repos' paths such as `dev/TTS/plans/TODO.txt`.
+_PLANS_POINTER: Final = re.compile(r"(?<![\w/.-])/?plans/")
 _ALLOWED_UV_RUN_PREFIXES: Final = (
     "Bash(uv run pytest",
     "Bash(uv run ruff",
@@ -483,6 +486,36 @@ def test_tracked_docs_do_not_point_at_private_files() -> None:
         and _PRIVATE_POINTER in (REPO_ROOT / name).read_text(encoding="utf-8")
     ]
     assert not offenders
+
+
+def test_tracked_docs_do_not_point_into_gitignored_plans() -> None:
+    _require_git()
+    offenders = [
+        name
+        for name in _run_git_checked("ls-files", "*.md").splitlines()
+        if (REPO_ROOT / name).is_file()
+        and _PLANS_POINTER.search((REPO_ROOT / name).read_text(encoding="utf-8"))
+    ]
+    assert not offenders
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("see plans/open-backlog.md", True),
+        ("see /plans/x.md", True),
+        ("(plans/x.md)", True),
+        ("`plans/x.md`", True),
+        ("line one\nplans/x.md", True),
+        ("dev/TTS/plans/TODO.txt", False),
+        ("../plans/x.md", False),
+        ("my-plans/x.md", False),
+        ("explans/x.md", False),
+        ("the plans for this", False),
+    ],
+)
+def test_plans_pointer_matches_only_repo_root_plans(text: str, expected: bool) -> None:
+    assert bool(_PLANS_POINTER.search(text)) is expected
 
 
 def test_security_md_quotes_no_price() -> None:

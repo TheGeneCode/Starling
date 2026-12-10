@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - On macOS and Linux the reader now runs in the terminal `capture` was started from, and
-  `capture` waits for it, so the `--confirm` and overwrite prompts work.
+  `capture` waits for it, so the `--confirm` and overwrite prompts work. Ctrl-C lets the reader finish exiting;
+  a second Ctrl-C stops it at once.
 - A missing Linux clipboard tool gives an install hint instead of a traceback.
 
 ## [0.3.0] - 2026-12-08

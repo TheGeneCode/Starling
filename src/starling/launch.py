@@ -4,7 +4,8 @@ Start the reader where the user can see it, once the capture window has closed.
 Four outcomes, chosen by platform and by whether capture owns the foreground of a terminal:
 - Windows: a new console window (``NEW_CONSOLE``), exactly as before this module existed.
 - POSIX with a foreground terminal: the reader runs in that same terminal and capture waits
-  for it, returning the reader's exit code (``SAME_TERMINAL``).
+  for it, returning the reader's exit code, and lets it finish exiting after a Ctrl-C
+  (``SAME_TERMINAL``).
 - POSIX without one: a new Terminal.app window on macOS, or the first terminal emulator found
   on ``PATH`` on Linux (``NEW_TERMINAL``).
 - None of those available: ``NO_TERMINAL``; the caller tells the user the reader did not start.
@@ -22,7 +23,7 @@ import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -52,6 +53,24 @@ class LaunchResult:
 
 # What a shell reports for a process ended by Ctrl-C (128 + SIGINT).
 SIGINT_EXIT_CODE: Final = 130
+
+
+class ChildProcess(Protocol):
+    """The part of `subprocess.Popen` that `run_in_foreground` uses."""
+
+    def wait(self) -> int: ...
+    def kill(self) -> None: ...
+
+
+def shell_exit_code(returncode: int) -> int:
+    """
+    Return ``returncode`` as a shell reports it: a child killed by signal N becomes 128+N.
+
+    ``Popen`` reports a signal death as ``-N``; passed to ``sys.exit`` that would wrap to an
+    unrelated byte, so capture would exit with a code no shell would show.
+    """
+    return 128 - returncode if returncode < 0 else returncode
+
 
 # Tried in order: (executable, flags between it and the command). `-e`, `-x` and `--` each
 # take the rest of argv as the command to run.
@@ -162,6 +181,32 @@ def linux_terminal_argv(
     return None
 
 
+def run_in_foreground(
+    argv: Sequence[str],
+    *,
+    popen: Callable[..., ChildProcess] = subprocess.Popen,
+) -> int:
+    """
+    Run ``argv`` in this terminal, wait for it, and return its exit code as a shell would.
+
+    Ctrl-C reaches every process in the terminal's foreground group, so the reader receives
+    it too and unwinds on its own (``cli.main`` prints "Interrupted." and returns 130).
+    ``subprocess.run`` would give it 0.25 s and then kill it mid-unwind; this keeps waiting
+    instead. A second Ctrl-C means the user wants out now: the reader is killed and 130 is
+    returned. A third, during that last wait, propagates to ``cli.main``.
+    """
+    process = popen(list(argv))
+    try:
+        return shell_exit_code(process.wait())
+    except KeyboardInterrupt:
+        try:
+            return shell_exit_code(process.wait())
+        except KeyboardInterrupt:
+            process.kill()
+            process.wait()
+            return SIGINT_EXIT_CODE
+
+
 def launch_reader(
     *,
     confirm: bool = False,
@@ -170,6 +215,7 @@ def launch_reader(
     which: Callable[[str], str | None] = shutil.which,
     popen: Callable[..., object] = subprocess.Popen,
     run: Callable[..., subprocess.CompletedProcess[bytes]] = subprocess.run,
+    foreground: Callable[[Sequence[str]], int] = run_in_foreground,
 ) -> LaunchResult:
     """
     Start ``starling read`` where the user can see it, and report where that was.
@@ -177,10 +223,12 @@ def launch_reader(
     ``platform`` defaults to ``sys.platform`` read at call time. The same-terminal run
     omits ``--pause-on-error`` (the user's own terminal stays open anyway); every
     new-console or new-terminal run keeps it, because those windows may close on exit.
+    The same-terminal run goes through ``foreground``, which survives the Ctrl-C the
+    reader also receives (see `run_in_foreground`).
     """
     # Every argv below is this app's own interpreter and module (or a terminal found on PATH
     # wrapping it), never user input. Ruff's S603 does not see calls through the injected
-    # `popen`/`run` seams, so no `noqa` is needed (one would trip RUF100).
+    # `popen`/`run`/`foreground` seams, so no `noqa` is needed (one would trip RUF100).
     platform = sys.platform if platform is None else platform
     if platform == "win32":
         popen(
@@ -189,11 +237,8 @@ def launch_reader(
         )
         return LaunchResult(LaunchOutcome.NEW_CONSOLE)
     if has_terminal():
-        try:
-            completed = run(reader_argv(confirm=confirm, pause_on_error=False), check=False)
-        except KeyboardInterrupt:  # Ctrl-C reaches the reader too; exit like a shell would
-            return LaunchResult(LaunchOutcome.SAME_TERMINAL, SIGINT_EXIT_CODE)
-        return LaunchResult(LaunchOutcome.SAME_TERMINAL, completed.returncode)
+        code = foreground(reader_argv(confirm=confirm, pause_on_error=False))
+        return LaunchResult(LaunchOutcome.SAME_TERMINAL, code)
     command = reader_argv(confirm=confirm, pause_on_error=True)
     if platform == "darwin":
         try:
