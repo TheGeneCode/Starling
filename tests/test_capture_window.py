@@ -2,7 +2,8 @@
 Behavioral tests for CaptureWindow and run_capture.
 
 No test opens a visible window for longer than the test, enters a mainloop, or reads the
-real clipboard -- CaptureWindow takes clipboard_read and on_close for exactly this. GUI
+real clipboard -- CaptureWindow takes clipboard_read for exactly this, and run_capture
+takes launch and notify so that no test starts a reader or opens a dialog. GUI
 tests are gated by the tk_root fixture (tests/conftest.py), which skips on a headless
 runner instead of failing.
 """
@@ -12,12 +13,16 @@ from __future__ import annotations
 import contextlib
 import inspect
 import shutil
+from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock, call
 
+import pyperclip
 import pytest
 
 import starling.capture
 from starling.capture import CaptureWindow, refine_text
+from starling.launch import LaunchOutcome, LaunchResult, launch_reader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,12 +60,6 @@ def test_capture_window_construction_builds_two_entries(
     assert isinstance(window.entry1, tk.Entry)
     assert isinstance(window.entry2, tk.Entry)
     assert tk_root.title() == "Starling Capture"
-
-
-def test_capture_window_default_on_close_is_run_article_reader() -> None:
-    """Test the __init__ signature's default on_close wiring, no Tk instance required."""
-    default = inspect.signature(CaptureWindow.__init__).parameters["on_close"].default
-    assert default is starling.capture.run_article_reader
 
 
 # ---------------------------------------------------------------------------
@@ -259,25 +258,18 @@ def test_save_pair_propagates_oserror_when_output_dir_missing(
 # ---------------------------------------------------------------------------
 
 
-def test_close_launches_reader_then_destroys_root(tmp_config: StarlingConfig) -> None:
-    """Test that close() calls on_close exactly once, then destroys the root."""
+def test_close_destroys_root(tmp_config: StarlingConfig) -> None:
+    """Test that close() destroys the root."""
     try:
         root = tk.Tk()
     except tk.TclError as exc:  # pragma: no cover - depends on the runner
         pytest.skip(f"no display available for Tk: {exc}")
     root.withdraw()
 
-    calls: list[None] = []
-    window = CaptureWindow(
-        tmp_config,
-        root=root,
-        on_close=lambda: calls.append(None),
-        clipboard_read=lambda: "",
-    )
+    window = CaptureWindow(tmp_config, root=root, clipboard_read=lambda: "")
 
     window.close()
 
-    assert len(calls) == 1
     # Destroying the root itself (not a child widget) tears down its Tcl interpreter,
     # so winfo_exists() raises TclError here rather than returning 0 -- either outcome
     # is proof the root no longer exists.
@@ -320,6 +312,30 @@ def test_run_schedules_on_ready_after_the_window_is_up(
 # ---------------------------------------------------------------------------
 
 
+class _FakeLaunch:
+    """Stand in for `launch_reader`: record the kwargs and return a canned result."""
+
+    def __init__(
+        self, outcome: LaunchOutcome = LaunchOutcome.NEW_CONSOLE, exit_code: int = 0
+    ) -> None:
+        self.calls: list[dict[str, object]] = []
+        self.result = LaunchResult(outcome, exit_code)
+
+    def __call__(self, **kwargs: object) -> LaunchResult:
+        self.calls.append(kwargs)
+        return self.result
+
+
+class _InertWindow:
+    """A CaptureWindow that builds nothing and returns from run() at once."""
+
+    def __init__(self, config: StarlingConfig, **kwargs: object) -> None:
+        pass
+
+    def run(self) -> None:
+        pass
+
+
 def test_run_capture_returns_one_on_config_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_config: StarlingConfig,
@@ -338,11 +354,13 @@ def test_run_capture_returns_one_on_config_error(
         lambda *_args, **_kwargs: constructed.append(None),
     )
 
-    result = starling.capture.run_capture(tmp_config)
+    launch = _FakeLaunch()
+    result = starling.capture.run_capture(tmp_config, launch=launch)
 
     assert result == 1
     assert capsys.readouterr().out == "Error: boom\n"
     assert constructed == []
+    assert launch.calls == []
 
 
 def test_run_capture_returns_one_when_no_display(
@@ -357,10 +375,12 @@ def test_run_capture_returns_one_when_no_display(
 
     monkeypatch.setattr(starling.capture, "CaptureWindow", raiser)
 
-    result = starling.capture.run_capture(tmp_config)
+    launch = _FakeLaunch()
+    result = starling.capture.run_capture(tmp_config, launch=launch)
 
     assert result == 1
     assert "graphical display" in capsys.readouterr().out
+    assert launch.calls == []
 
 
 def test_run_capture_returns_zero_and_runs_window_on_success(
@@ -379,7 +399,7 @@ def test_run_capture_returns_zero_and_runs_window_on_success(
 
     monkeypatch.setattr(starling.capture, "CaptureWindow", FakeWindow)
 
-    result = starling.capture.run_capture(tmp_config)
+    result = starling.capture.run_capture(tmp_config, launch=_FakeLaunch())
 
     assert result == 0
     assert calls["config"] is tmp_config
@@ -405,7 +425,7 @@ def test_run_capture_forwards_given_on_ready_to_capture_window(
     def _on_ready() -> None:
         pass
 
-    starling.capture.run_capture(tmp_config, on_ready=_on_ready)
+    starling.capture.run_capture(tmp_config, on_ready=_on_ready, launch=_FakeLaunch())
 
     assert calls["kwargs"]["on_ready"] is _on_ready  # type: ignore[index]
 
@@ -421,78 +441,136 @@ def test_run_capture_lets_unexpected_exception_propagate(
     monkeypatch.setattr(starling.capture, "ensure_directories", raiser)
 
     with pytest.raises(RuntimeError, match="disk full"):
-        starling.capture.run_capture(tmp_config)
+        starling.capture.run_capture(tmp_config, launch=_FakeLaunch())
 
 
-def test_run_capture_wires_on_close_from_config_flag(
+def test_run_capture_launches_after_window_run(
     monkeypatch: pytest.MonkeyPatch, tmp_config: StarlingConfig
 ) -> None:
-    """Test that run_capture wires on_close from config.capture_confirm via partial."""
-    import subprocess
-    from dataclasses import replace
-    from typing import Any
+    """Test that the reader starts only once the mainloop has returned."""
+    order: list[str] = []
 
-    calls: dict[str, object] = {}
-    config = replace(tmp_config, capture_confirm=True)
-
-    class FakeWindow:
-        def __init__(self, config: StarlingConfig, **kwargs: object) -> None:
-            calls["on_close"] = kwargs.get("on_close")
-
+    class FakeWindow(_InertWindow):
         def run(self) -> None:
-            pass
+            order.append("run")
+
+    def launch(**_kwargs: object) -> LaunchResult:
+        order.append("launch")
+        return LaunchResult(LaunchOutcome.NEW_CONSOLE)
 
     monkeypatch.setattr(starling.capture, "CaptureWindow", FakeWindow)
 
-    captured_popen: dict[str, Any] = {}
+    starling.capture.run_capture(tmp_config, launch=launch)
 
-    def fake_popen(argv: list[str], **kwargs: Any) -> None:
-        captured_popen["argv"] = argv
-
-    monkeypatch.setattr(subprocess, "Popen", fake_popen)
-
-    result = starling.capture.run_capture(config)
-
-    # Invoke the captured on_close callback and verify it produces argv with --confirm
-    assert result == 0
-    on_close = calls.get("on_close")
-    assert callable(on_close)
-    on_close()
-    assert "--confirm" in captured_popen["argv"]
+    assert order == ["run", "launch"]
 
 
-def test_run_capture_on_close_omits_flag_when_disabled(
-    monkeypatch: pytest.MonkeyPatch, tmp_config: StarlingConfig
+@pytest.mark.parametrize("confirm", [True, False], ids=["confirm", "no_confirm"])
+def test_run_capture_passes_capture_confirm(
+    monkeypatch: pytest.MonkeyPatch, tmp_config: StarlingConfig, *, confirm: bool
 ) -> None:
-    """Test that run_capture omits --confirm from on_close when capture_confirm=False."""
-    import subprocess
-    from dataclasses import replace
-    from typing import Any
+    """Test that config.capture_confirm is what the launcher receives."""
+    monkeypatch.setattr(starling.capture, "CaptureWindow", _InertWindow)
+    launch = _FakeLaunch()
 
-    calls: dict[str, object] = {}
-    config = replace(tmp_config, capture_confirm=False)
+    starling.capture.run_capture(replace(tmp_config, capture_confirm=confirm), launch=launch)
 
-    class FakeWindow:
-        def __init__(self, config: StarlingConfig, **kwargs: object) -> None:
-            calls["on_close"] = kwargs.get("on_close")
+    assert launch.calls == [{"confirm": confirm}]
 
-        def run(self) -> None:
-            pass
 
-    monkeypatch.setattr(starling.capture, "CaptureWindow", FakeWindow)
+@pytest.mark.parametrize(
+    ("outcome", "exit_code", "notified"),
+    [
+        pytest.param(LaunchOutcome.SAME_TERMINAL, 2, False, id="reader_exit_code"),
+        pytest.param(LaunchOutcome.NEW_CONSOLE, 0, False, id="new_console"),
+        pytest.param(LaunchOutcome.NO_TERMINAL, 0, True, id="no_terminal"),
+    ],
+)
+def test_run_capture_reports_the_launch_result(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_config: StarlingConfig,
+    capsys: pytest.CaptureFixture[str],
+    outcome: LaunchOutcome,
+    exit_code: int,
+    *,
+    notified: bool,
+) -> None:
+    """Test the returned exit code, and that only a missing terminal is announced."""
+    monkeypatch.setattr(starling.capture, "CaptureWindow", _InertWindow)
+    messages: list[str] = []
 
-    captured_popen: dict[str, Any] = {}
+    result = starling.capture.run_capture(
+        tmp_config, launch=_FakeLaunch(outcome, exit_code), notify=messages.append
+    )
 
-    def fake_popen(argv: list[str], **kwargs: Any) -> None:
-        captured_popen["argv"] = argv
+    expected = [starling.capture.NO_TERMINAL_MESSAGE] if notified else []
+    assert result == exit_code
+    assert messages == expected
+    assert capsys.readouterr().out.splitlines() == expected
 
-    monkeypatch.setattr(subprocess, "Popen", fake_popen)
 
-    result = starling.capture.run_capture(config)
+def test_run_capture_defaults_to_the_real_launcher_and_dialog() -> None:
+    """Test the production wiring: every other test here replaces these two seams."""
+    parameters = inspect.signature(starling.capture.run_capture).parameters
 
-    # Invoke the captured on_close callback and verify it produces argv without --confirm
-    assert result == 0
-    on_close = calls.get("on_close")
-    assert callable(on_close)
-    on_close()
-    assert "--confirm" not in captured_popen["argv"]
+    assert parameters["launch"].default is launch_reader
+    assert parameters["notify"].default is starling.capture.show_message
+
+
+# ---------------------------------------------------------------------------
+# show_message
+# ---------------------------------------------------------------------------
+
+
+def test_show_message_shows_a_dialog_on_a_hidden_root(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that the message goes to a dialog parented on a withdrawn, then destroyed, root."""
+    gui = MagicMock()
+    monkeypatch.setattr(starling.capture.tk, "Tk", gui.Tk)
+    monkeypatch.setattr(starling.capture.messagebox, "showinfo", gui.showinfo)
+
+    starling.capture.show_message("reader did not start")
+
+    root = gui.Tk.return_value
+    assert gui.mock_calls == [
+        call.Tk(),
+        call.Tk().withdraw(),
+        call.showinfo(starling.capture.WINDOW_TITLE, "reader did not start", parent=root),
+        call.Tk().destroy(),
+    ]
+
+
+@pytest.mark.parametrize("failing", ["Tk", "showinfo"], ids=["no_display", "dialog_fails"])
+def test_show_message_swallows_display_errors(
+    monkeypatch: pytest.MonkeyPatch, failing: str
+) -> None:
+    """Test that a display failure never raises, and a root that was built is destroyed."""
+    gui = MagicMock()
+    getattr(gui, failing).side_effect = tk.TclError("no display")
+    monkeypatch.setattr(starling.capture.tk, "Tk", gui.Tk)
+    monkeypatch.setattr(starling.capture.messagebox, "showinfo", gui.showinfo)
+
+    starling.capture.show_message("reader did not start")
+
+    assert gui.Tk.return_value.destroy.call_count == (1 if failing == "showinfo" else 0)
+
+
+def test_run_capture_clipboard_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_config: StarlingConfig,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Test that a missing clipboard tool gives an install hint, not a traceback."""
+
+    def raiser(*args: object, **kwargs: object) -> None:
+        raise pyperclip.PyperclipException("no copy/paste mechanism")
+
+    monkeypatch.setattr(starling.capture, "CaptureWindow", raiser)
+    launch = _FakeLaunch()
+
+    result = starling.capture.run_capture(tmp_config, launch=launch)
+
+    out = capsys.readouterr().out
+    assert result == 1
+    assert "xclip" in out
+    assert "wl-clipboard" in out
+    assert launch.calls == []

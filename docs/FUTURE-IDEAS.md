@@ -5,7 +5,7 @@ belong in `docs/BACKLOG.md`.
 
 ## Item numbering
 
-**Next item number: 5.**
+**Next item number: 6.**
 
 Item numbers are permanent IDs. Do not renumber when an item ships or is dropped.
 
@@ -25,3 +25,10 @@ Allow features for the user to easily adjust usage of families as needed, e.g. p
 4. **Output file naming and a launcher shortcut.** Two small usability asks recorded without
    detail: "change local file name?" and "make shortcut?". Decide what each means before
    planning. *(Moved 2026-09-18 from `dev/TTS/plans/TODO.txt`.)*
+
+5. **Full macOS and Linux support.** Code gaps closed (clipboard hint, same-terminal reader, new
+   terminal when there is none, macOS + Xvfb CI). Remaining: try `capture` on real macOS and
+   Linux desktops (checklist in `plans/macos-linux-capture-support.md` § Verification, or under
+   `plans/complete/` once archived). Watch for:
+   - `wl-paste` polled 10×/s may flicker or steal focus on GNOME Wayland.
+   - A window icon off Windows (`iconphoto` with a PNG) is not done.

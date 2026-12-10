@@ -153,8 +153,6 @@ def test_capture_exposes_public_surface() -> None:
     names = [
         "CaptureWindow",
         "run_capture",
-        "run_article_reader",
-        "console_executable",
         "update_entry",
         "make_filename_ready",
         "refine_text",

@@ -60,7 +60,7 @@ Starling reads plain-text articles you have saved and narrates them into `.wav` 
 - Python **3.12 or newer** (`requires-python = ">=3.12"` in `pyproject.toml`).
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 - A **Google Cloud account with billing enabled** — required even to stay inside the free tier. See [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials).
-- `starling capture` additionally needs **tkinter** and a graphical desktop. It is Windows-tested; `read`, `voices` and `usage` are cross-platform.
+- `starling capture` additionally needs **tkinter** and a graphical desktop. On Linux it also needs a clipboard tool: `xclip` or `xsel` (X11), or `wl-clipboard` (Wayland). If tkinter is reported missing, install your distribution's Tk package for Python (for example `python3-tk` on Debian/Ubuntu). Its tests run in CI on Windows, macOS and Linux; real-desktop use is confirmed on Windows only so far. `read`, `voices` and `usage` are cross-platform.
 
 ---
 
@@ -430,7 +430,7 @@ Tips for the spoken form:
 
 ### The capture → read workflow
 
-1. **`starling capture`** opens a small always-on-top window that watches the clipboard. Copy two things from an article: the **body text** and the **title**. Starling saves the *longer* of the two as the article body and uses the *shorter*, stripped to filename-safe characters, as the filename — writing `<title>.txt` into the input directory. Both slots then clear, ready for the next article. Closing the window launches `starling read` automatically in a new console.
+1. **`starling capture`** opens a small always-on-top window that watches the clipboard. Copy two things from an article: the **body text** and the **title**. Starling saves the *longer* of the two as the article body and uses the *shorter*, stripped to filename-safe characters, as the filename — writing `<title>.txt` into the input directory. Both slots then clear, ready for the next article. Closing the window launches `starling read` automatically: on Windows, in a new console; on macOS and Linux, in the terminal you started `capture` from (`capture` waits for it), or, when started without one, in a new Terminal.app or terminal emulator window. On macOS the first such launch asks permission to control Terminal.
 2. **`starling read`** synthesizes every `.txt` in the input directory.
 
 You can skip `capture` entirely and drop `.txt` files into the input directory yourself.
@@ -486,7 +486,7 @@ Bare `starling` (no subcommand) is shorthand for `starling read`. A leading `-h`
 - `-y`, `--yes`, `--overwrite` — overwrite an existing `.wav` without prompting.
 - `--dry-run` — report what would be synthesized and billed, without calling Google or needing credentials.
 - `--confirm` — print the dry-run report, then ask before synthesizing for real. (Mutually exclusive with `--dry-run`.)
-- `--pause-on-error` — if any file failed, wait for Enter before exiting. `starling capture` launches the reader with this, so its console window stays open when something went wrong.
+- `--pause-on-error` — if any file failed, wait for Enter before exiting. `starling capture` passes this when it opens a console or terminal window for the reader, so that window stays open when something went wrong.
 
 `read` ends by listing every file that failed and why, and exits with status 1 if any did.
 
@@ -559,6 +559,9 @@ To turn the check off: `STARLING_UPDATE_CHECK=false` in `.env` or the environmen
 | `No text files found.` | The input directory is empty or is not the one you think. Check `STARLING_INPUT_DIR`, or pass `starling read --input-dir PATH`. |
 | `Starling's capture UI needs tkinter, which is not installed…` | The interpreter has no tkinter. `read`, `voices` and `usage` still work. |
 | `Starling's capture UI needs a graphical display` | Running headless or over SSH without a display. |
+| `could not read the clipboard` | Linux has no clipboard tool. Install `xclip` or `xsel` (X11), or `wl-clipboard` (Wayland). |
+| A dialog saying `no terminal window could be opened` | `capture` was started without a terminal and could not open one. Your articles are saved; run `starling read`. Linux: install a terminal emulator such as `xterm`, or start `capture` from a terminal. macOS: allow Automation → Terminal under System Settings → Privacy & Security, or start from Terminal. |
+| A reader opened in a new Terminal.app window ignores a setting you `export`ed | That window runs your login shell, not the shell that started `capture`. Put the setting in `.env` or your shell profile. |
 | `starling` not found after installing | uv's tool directory is not on `PATH`. Run `uv tool update-shell`, then open a new shell. |
 | An unexpected error, with a pointer to the error log | Full traceback is in `<STARLING_HOME>/logs/errors.log`. Include it in a bug report. |
 | A surprise Google Cloud bill | See [Staying on the Free Tier](#staying-on-the-free-tier) — disable the API, then check `starling usage` and the usage log for the batch that did it. |

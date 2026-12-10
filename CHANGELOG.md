@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On macOS and Linux, `capture` started without a terminal opens one for the reader, or shows
+  a dialog when none can be opened.
+- CI runs on macOS, and runs the capture-window tests on Linux under a virtual display.
+
+### Fixed
+
+- On macOS and Linux the reader now runs in the terminal `capture` was started from, and
+  `capture` waits for it, so the `--confirm` and overwrite prompts work.
+- A missing Linux clipboard tool gives an install hint instead of a traceback.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

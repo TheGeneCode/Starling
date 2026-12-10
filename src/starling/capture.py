@@ -7,17 +7,15 @@ is optional at import time -- it ships with the OS/interpreter rather than pip, 
 uv-managed interpreter (CI's ubuntu-latest runners, for one) may not have it. ``tk`` is
 None in that case; only the GUI entry points (run_capture, CaptureWindow, update_entry,
 apply_window_icon) need it, and they fail with a clear message instead of at import time.
+Once the window has closed, `starling.launch` starts the reader.
 """
 
 from __future__ import annotations
 
 import contextlib
 import re
-import subprocess
 import sys
-from functools import partial
 from importlib.resources import as_file, files
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pyperclip
@@ -28,14 +26,18 @@ from starling.config import (
     ensure_directories,
     load_config,
 )
+from starling.launch import LaunchOutcome, LaunchResult, launch_reader
 
 try:
     import tkinter as tk
+    from tkinter import messagebox
 except ImportError:
     tk = None  # type: ignore[assignment]
+    messagebox = None  # type: ignore[assignment]
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 POLL_INTERVAL_MS: Final = 100
 # How long after entering the mainloop `on_ready` runs: long enough for the window to be
@@ -46,6 +48,15 @@ WINDOW_TITLE: Final = "Starling Capture"
 ENTRY_MAX_LENGTH: Final = 92
 ICON_PACKAGE: Final = "starling"
 ICON_RESOURCE: Final = ("resources", "starling.ico")
+CLIPBOARD_HELP: Final = (
+    "Error: could not read the clipboard. On Linux, install xclip or xsel (X11) or "
+    "wl-clipboard (Wayland) with your package manager, then run `starling capture` again."
+)
+NO_TERMINAL_MESSAGE: Final = (
+    "Your articles are saved in the input directory, but no terminal window could be "
+    "opened, so the reader did not start. Run `starling read` in a terminal to synthesize "
+    "them."
+)
 
 
 def make_filename_ready(filename: str) -> str:
@@ -94,43 +105,6 @@ def shorten_text(text: str, max_length: int = ENTRY_MAX_LENGTH) -> str:
     return text[: max_length - 3] + "..."
 
 
-def console_executable() -> str:
-    """
-    Return an interpreter that owns a console.
-
-    Launching the reader from pythonw.exe (the historical .pyw entry point) gives it
-    CREATE_NEW_CONSOLE but no console to write to, so the spinner and the overwrite
-    prompt go nowhere. Swap in the sibling python.exe when there is one.
-    """
-    executable = Path(sys.executable)
-    if sys.platform == "win32" and executable.name.lower() == "pythonw.exe":
-        candidate = executable.with_name("python.exe")
-        if candidate.exists():
-            return str(candidate)
-    return sys.executable
-
-
-def run_article_reader(*, confirm: bool = False) -> None:
-    """
-    Launch the reader in a new process using the interpreter running this app.
-
-    ``confirm`` appends ``--confirm``, so the child prints the dry-run cost report and
-    asks before it bills anything. The prompt has to live in the child: this is a new
-    console, and the Tk window is already being torn down when this is called.
-    ``--pause-on-error`` keeps that console open when anything failed; otherwise it
-    closes on exit and takes the error message with it.
-    """
-    creationflags = subprocess.CREATE_NEW_CONSOLE if sys.platform == "win32" else 0
-    argv = [console_executable(), "-m", "starling", "read", "--pause-on-error"]
-    if confirm:
-        argv.append("--confirm")
-    # S603: the argv is this app's own interpreter and module name, not user input.
-    subprocess.Popen(  # noqa: S603
-        argv,
-        creationflags=creationflags,
-    )
-
-
 def update_entry(entry: tk.Entry, text: str) -> None:
     """
     Update the content of a disabled entry widget.
@@ -164,6 +138,23 @@ def apply_window_icon(root: tk.Tk) -> None:
             root.iconbitmap(str(icon_path))
 
 
+def show_message(message: str) -> None:
+    """
+    Show ``message`` in a dialog: the default notifier when no terminal can be opened.
+
+    A display failure is swallowed -- the caller also prints the message, so nothing is lost.
+    """
+    if tk is None or messagebox is None:
+        return
+    with contextlib.suppress(tk.TclError):
+        root = tk.Tk()
+        try:
+            root.withdraw()
+            messagebox.showinfo(WINDOW_TITLE, message, parent=root)
+        finally:
+            root.destroy()
+
+
 class CaptureWindow:
     """
     The clipboard-capture window.
@@ -179,14 +170,12 @@ class CaptureWindow:
         *,
         root: tk.Tk | None = None,
         poll_interval_ms: int = POLL_INTERVAL_MS,
-        on_close: Callable[[], None] = run_article_reader,
         on_ready: Callable[[], None] | None = None,
         clipboard_read: Callable[[], str] = pyperclip.paste,
     ) -> None:
         self.config = config
         self.output_dir = config.input_dir
         self.poll_interval_ms = poll_interval_ms
-        self.on_close = on_close
         self.on_ready = on_ready
         self.clipboard_read = clipboard_read
         # Seed from the clipboard at launch so its existing contents aren't captured.
@@ -263,8 +252,12 @@ class CaptureWindow:
         return output_path
 
     def close(self) -> None:
-        """WM_DELETE_WINDOW handler: launch the reader, then tear the window down."""
-        self.on_close()
+        """
+        WM_DELETE_WINDOW handler: tear the window down.
+
+        `run_capture` launches the reader once the mainloop has returned, so a reader that
+        holds the terminal never runs inside a Tk callback with a dead window on screen.
+        """
         self.root.destroy()
 
 
@@ -272,9 +265,14 @@ def run_capture(
     config: StarlingConfig | None = None,
     *,
     on_ready: Callable[[], None] | None = None,
+    launch: Callable[..., LaunchResult] = launch_reader,
+    notify: Callable[[str], None] = show_message,
 ) -> int:
     """
-    Open the capture window and block until it closes. Returns a process exit code.
+    Open the capture window, block until it closes, then start the reader.
+
+    Returns a process exit code: the reader's own when it ran in this terminal, otherwise
+    0 (1 if the window could not be opened).
 
     `on_ready`, if given, runs once shortly after the window is shown -- the place for
     startup work (the CLI's update check) that should not delay the first paint.
@@ -292,19 +290,23 @@ def run_capture(
         print(f"Error: {exc}")
         return 1
     try:
-        window = CaptureWindow(
-            config,
-            on_close=partial(run_article_reader, confirm=config.capture_confirm),
-            on_ready=on_ready,
-        )
+        window = CaptureWindow(config, on_ready=on_ready)
     except tk.TclError as exc:
         print(
             "Error: could not open the capture window. Starling's capture UI needs a "
             f"graphical display: {exc}",
         )
         return 1
+    except pyperclip.PyperclipException:
+        # The constructor reads the clipboard before it builds any window.
+        print(CLIPBOARD_HELP)
+        return 1
     window.run()
-    return 0
+    result = launch(confirm=config.capture_confirm)
+    if result.outcome is LaunchOutcome.NO_TERMINAL:
+        print(NO_TERMINAL_MESSAGE)
+        notify(NO_TERMINAL_MESSAGE)
+    return result.exit_code
 
 
 if __name__ == "__main__":

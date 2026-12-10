@@ -27,11 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         # windows-latest is the primary target and the only OS where iconbitmap() runs.
-        # ubuntu-latest guards the portable paths Phase 2 introduced and exercises the
-        # XDG branch of update_check.state_dir() for real. macOS is deliberately absent:
-        # its only distinct surface is the ~/Library/Application Support branch, already
-        # covered by a unit test that monkeypatches sys.platform.
-        os: [windows-latest, ubuntu-latest]
+        # ubuntu-latest runs the Tk tests under xvfb-run and exercises the XDG branch of
+        # update_check.state_dir() for real. macos-latest runs the Tk tests in the runner's
+        # GUI session, and costs nothing because the repository is public.
+        os: [windows-latest, ubuntu-latest, macos-latest]
         # The requires-python floor and the newest version in `classifiers`.
         python-version: ["3.12", "3.14"]
     env:
@@ -51,7 +50,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev --locked
 
+      - name: Install a virtual display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      # Without a display the tk_root fixture skips every CaptureWindow test.
+      - name: Tests (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a uv run pytest -q
+
       - name: Tests
+        if: runner.os != 'Linux'
         run: uv run pytest -q
 
       - name: Lint
