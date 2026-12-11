@@ -25,6 +25,7 @@ here. Prices and free-tier figures live only in the README's
 | **Dry run** | `starling read --dry-run` — reports what would be synthesized and billed, making no API call and needing no credentials |
 | **Language code** | A BCP-47 tag such as `en-US` or `en-GB`; scopes which voices exist |
 | **Service-account key** | The Google Cloud JSON credential Starling authenticates with. A secret — see [SECURITY.md](SECURITY.md) |
+| **Settings file** | `~/.config/starling/.env` (`$XDG_CONFIG_HOME/starling/.env` if set), where the `STARLING_*` variables live; never read from the working directory. A source checkout reads its own `.env` instead (`load_env_file` in `src/starling/config.py`) |
 | **`STARLING_HOME`** | The root the input, output, archive and log directories default under (`~/Starling`) |
 | **ListVoices** | The unbilled Google API call behind `starling voices`, also used to validate configured voice names before any synthesis is charged |
 | **LINEAR16** | The uncompressed audio encoding Starling requests — mono, 16-bit, 24,000 Hz — which is why output is `.wav` and not `.mp3` |

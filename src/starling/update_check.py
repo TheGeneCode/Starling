@@ -23,10 +23,10 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from dotenv import load_dotenv
 from genekit.atomic_write import atomic_write_text
 
 from starling import __version__
+from starling.config import load_settings
 
 if TYPE_CHECKING:
     from typing import TextIO
@@ -96,12 +96,11 @@ def update_check_enabled() -> bool:
     """
     Return whether the update check is switched on. Enabled unless explicitly disabled.
 
-    ``load_dotenv()`` is called here for the same reason ``config.load_config`` calls it:
-    the opt-out is documented in ``.env.example``, so it has to be readable from a ``.env``.
-    It does not override anything already in ``os.environ``, and calling it twice in one
-    process is harmless.
+    ``load_settings()`` is called here for the same reason ``config.load_config`` calls it:
+    the opt-out is documented in ``.env.example``, so it has to be readable from the
+    settings file. It runs once per process and overrides nothing in ``os.environ``.
     """
-    load_dotenv()
+    load_settings()
     raw = (os.getenv(UPDATE_CHECK_VAR) or "").strip().casefold()
     return raw not in _DISABLED_VALUES if raw else True
 

@@ -9,11 +9,20 @@ with a re-diagnosis.
 
 ## Issue numbering
 
-**Next issue number: 22.**
+**Next issue number: 23.**
 
 Issue numbers are permanent IDs. Do not reuse a number when an issue is closed or removed.
 
 ## Open
+
+### 22. The update check runs from a source checkout, despite the README
+
+The README (§ Updates) says the check is skipped in a source checkout. `_maybe_notify_update`
+(`src/starling/update_check.py`) skips only when `APP_VERSION == "dev"`, which needs
+`PackageNotFoundError` in `starling/__init__.py`. `uv sync` installs the checkout editable with
+real metadata, so `__version__` is the release number (checked 2026-12-10: `0.3.0`) and every
+`uv run starling` in the checkout hits GitHub weekly. Fix: skip when running from a checkout,
+reusing `config.checkout_env_file`'s `src`-layout test, or reword the README.
 
 ### 5. `normalize_version` duplicates MeadowLark's
 

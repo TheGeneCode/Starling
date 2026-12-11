@@ -151,8 +151,8 @@ def macos_terminal_argv(command: Sequence[str]) -> list[str]:
 
     Terminal.app runs the command in the user's login shell, so variables exported only in
     capture's own environment (not in ``.env`` or the shell profile) are not seen by the
-    reader. ``.env`` is unaffected: ``load_dotenv()`` locates it from ``config.py``, not
-    from the working directory.
+    reader. ``.env`` is unaffected: `starling.config.load_env_file` never reads it from the
+    working directory.
     """
     script = applescript_string(shlex.join(command))
     return [

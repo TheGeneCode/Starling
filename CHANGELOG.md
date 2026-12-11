@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Settings now live in one place, `~/.config/starling/.env` (`$XDG_CONFIG_HOME/starling/.env`
+  if set), whatever directory you run Starling from. The README said a `.env` was read from
+  the current directory, but an installed Starling only ever found one in your home
+  directory. A home-directory `.env` that sets `STARLING_` variables is still read, with a
+  note asking you to move it, until the new file exists.
 - On macOS and Linux the reader now runs in the terminal `capture` was started from, and
   `capture` waits for it, so the `--confirm` and overwrite prompts work. Ctrl-C lets the reader
   finish exiting; a second Ctrl-C stops it at once.

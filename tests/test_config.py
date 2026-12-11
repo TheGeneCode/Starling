@@ -485,14 +485,14 @@ def test_whitespace_only_pool_uses_default(
 def test_load_config_skips_dotenv_when_disabled(
     clean_env: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify that use_dotenv=False does not call load_dotenv and use_dotenv=True does."""
+    """Verify that use_dotenv=False does not load the settings file and use_dotenv=True does."""
     call_count = {"dotenv": 0}
 
-    def tracked_load_dotenv(*args: object, **kwargs: object) -> None:
+    def tracked_load_settings() -> None:
         call_count["dotenv"] += 1
         raise AssertionError("dotenv should not be called")
 
-    monkeypatch.setattr(config, "load_dotenv", tracked_load_dotenv)
+    monkeypatch.setattr(config, "load_settings", tracked_load_settings)
 
     # With use_dotenv=False, load_dotenv must not be called.
     config.load_config(use_dotenv=False)

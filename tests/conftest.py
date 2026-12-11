@@ -25,6 +25,22 @@ if TYPE_CHECKING:
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 
 
+@pytest.fixture(autouse=True)
+def no_settings_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Never load a real settings file in a test.
+
+    load_dotenv writes os.environ behind monkeypatch's back, so a developer's .env (in a
+    checkout, the repo's own) would otherwise leak into this test and every later one.
+    tests/test_settings_file.py exercises the real loader through `load_env_file` and
+    `REAL_LOAD_SETTINGS`.
+    """
+    from starling import config, update_check
+
+    monkeypatch.setattr(config, "load_settings", lambda: None)
+    monkeypatch.setattr(update_check, "load_settings", lambda: None)
+
+
 @pytest.fixture
 def isolated_logging() -> Iterator[None]:
     """

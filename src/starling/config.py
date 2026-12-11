@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import functools
 import os
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ENV_PREFIX: Final = "STARLING_"
+GOOGLE_CREDENTIALS_VAR: Final = "GOOGLE_APPLICATION_CREDENTIALS"
+
+# Where the settings file lives: see settings_file().
+XDG_CONFIG_HOME_VAR: Final = "XDG_CONFIG_HOME"
+SETTINGS_DIR_NAME: Final = "starling"
+ENV_FILENAME: Final = ".env"
+_PACKAGE_DIR: Final = Path(__file__).resolve().parent
 
 # Named in every credential error message so the user has somewhere to go.
 README_CREDENTIALS_SECTION: Final = "Set Up Google Cloud Credentials"
@@ -178,16 +190,110 @@ def resolve_credentials_path() -> Path | None:
     return None
 
 
+def settings_file() -> Path:
+    """
+    Return ``$XDG_CONFIG_HOME/starling/.env``, else ``~/.config/starling/.env``.
+
+    The same path on every platform, so the README can name one place. A relative
+    ``XDG_CONFIG_HOME`` is ignored, as the XDG spec requires.
+    """
+    xdg = os.getenv(XDG_CONFIG_HOME_VAR, "").strip()
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else Path.home() / ".config"
+    return base / SETTINGS_DIR_NAME / ENV_FILENAME
+
+
+def checkout_env_file(package_dir: Path = _PACKAGE_DIR) -> Path | None:
+    """Return the repo-root ``.env`` path when running from a ``src``-layout checkout, else None."""
+    src = package_dir.parent
+    if src.name == "src" and (src.parent / "pyproject.toml").is_file():
+        return src.parent / ENV_FILENAME
+    return None
+
+
+def legacy_env_file(package_dir: Path = _PACKAGE_DIR) -> Path | None:
+    """
+    Return the first ``.env`` in ``package_dir`` or an ancestor, else None.
+
+    This is where Starling 0.3 and earlier looked (python-dotenv's default search starts at
+    the calling module, not the working directory). For a uv tool install that is usually
+    ``~/.env``.
+    """
+    candidates = (d / ENV_FILENAME for d in (package_dir, *package_dir.parents))
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def _sets_starling_variables(path: Path) -> bool:
+    return any(
+        key.startswith(ENV_PREFIX) or key == GOOGLE_CREDENTIALS_VAR for key in dotenv_values(path)
+    )
+
+
+def display_path(path: Path) -> str:
+    """Return ``path`` with the home directory shown as ``~``, so no notice prints it."""
+    try:
+        relative = path.relative_to(Path.home())
+    except ValueError:
+        return str(path)
+    return "~" if relative == Path() else "~/" + relative.as_posix()
+
+
+def load_env_file(
+    *,
+    user_file: Path | None = None,
+    package_dir: Path = _PACKAGE_DIR,
+    warn: Callable[[str], None] | None = None,
+) -> Path | None:
+    """
+    Load the ``.env`` Starling should read into ``os.environ``; return its path, or None.
+
+    First match wins: a source checkout's own ``.env`` (development), then the user's
+    `settings_file`, then the pre-0.4 `legacy_env_file` -- the last only if it sets a
+    ``STARLING_`` or Google credentials variable, so an unrelated ``~/.env`` is left alone,
+    and with a notice through ``warn``. The working directory is never searched: ``capture``
+    can start the reader in a new terminal with a different working directory, and both
+    must read the same file. Variables already in ``os.environ`` are never overridden.
+    """
+    user_file = settings_file() if user_file is None else user_file
+    for candidate in (checkout_env_file(package_dir), user_file):
+        if candidate is not None and candidate.is_file():
+            load_dotenv(candidate)
+            return candidate
+    legacy = legacy_env_file(package_dir)
+    if legacy is None or not _sets_starling_variables(legacy):
+        return None
+    load_dotenv(legacy)
+    if warn is not None:
+        warn(
+            f"Note: Starling read its settings from {display_path(legacy)}. Move them to "
+            f"{display_path(user_file)}; the old location will stop being read in a "
+            "future release.",
+        )
+    return legacy
+
+
+def _print_to_stderr(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
+@functools.cache
+def load_settings() -> Path | None:
+    """
+    Run `load_env_file` once per process, with its notice on stderr.
+
+    ``reader`` calls `load_config` several times in one run; the notice must print once.
+    """
+    return load_env_file(warn=_print_to_stderr)
+
+
 def load_config(*, use_dotenv: bool = True) -> StarlingConfig:
     """
-    Build a StarlingConfig from the environment (and, by default, a .env file).
+    Build a StarlingConfig from the environment (and, by default, the settings file).
 
     Pass use_dotenv=False to read os.environ only, so a developer's real .env
     can never leak into a test run.
     """
     if use_dotenv:
-        # load_dotenv() does not override variables already in os.environ.
-        load_dotenv()
+        load_settings()
 
     home_dir = _env_path("HOME", Path.home() / "Starling")
     input_dir = _env_path("INPUT_DIR", home_dir / "input")

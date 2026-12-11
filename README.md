@@ -103,7 +103,7 @@ If `starling` is not found after installing, run `uv tool update-shell` and open
 - **Started without a terminal** (Finder, the Dock, a desktop launcher):
   - **macOS** opens a new Terminal.app window. The first time, macOS asks for permission to control Terminal. Allow it; if you denied it, turn it back on under **System Settings → Privacy & Security → Automation**.
   - **Linux** opens the first of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal` or `xterm` it finds. Other emulators (kitty, Alacritty, foot, WezTerm…) are not detected: start `capture` from a terminal, or on Debian/Ubuntu register yours as `x-terminal-emulator` with `update-alternatives`.
-  - That new window runs your login shell, so a variable you `export`ed only in the shell that started `capture` is not seen. Put settings in `.env` or your shell profile.
+  - That new window runs your login shell, so a variable you `export`ed only in the shell that started `capture` is not seen. Put settings in `~/.config/starling/.env` or your shell profile.
 - **Wayland:** Tk has no native Wayland support and runs through XWayland. The window checks the clipboard with `wl-paste` ten times a second; if it flickers or steals focus, please report it.
 
 **Machine-local files:** the update check keeps its state in `~/Library/Application Support/starling` (macOS) or `$XDG_STATE_HOME/starling`, by default `~/.local/state/starling` (Linux). Everything else lives under `~/Starling` on every platform.
@@ -156,11 +156,13 @@ In the Cloud Console, go to **Billing** and link the project to a billing accoun
 
 ### Store the Key and Point Starling at It
 
-Move the downloaded JSON somewhere **outside any git repository**, such as `~/.config/starling/service-account.json`, then point Starling at it — in a `.env` file in the directory you run `starling` from, or as a real environment variable:
+Move the downloaded JSON somewhere **outside any git repository**, such as `~/.config/starling/service-account.json`. Then create Starling's settings file, `~/.config/starling/.env`, next to it, containing:
 
 ```
 STARLING_GOOGLE_CREDENTIALS=~/.config/starling/service-account.json
 ```
+
+A real environment variable of the same name works too. See [Configuration Reference](#configuration-reference) for every setting.
 
 `~` is expanded. If `STARLING_GOOGLE_CREDENTIALS` is unset, Starling falls back to Google's own `GOOGLE_APPLICATION_CREDENTIALS`.
 
@@ -459,7 +461,9 @@ Bare `starling` (no subcommand) runs `starling read`.
 
 ## Configuration Reference
 
-Starling reads a `.env` file **from the directory you run it in**. A `.env` value does **not** override a variable already set in the real environment. [`.env.example`](.env.example) is an annotated template.
+Settings go in **`~/.config/starling/.env`** on every platform (`$XDG_CONFIG_HOME/starling/.env` if you set `XDG_CONFIG_HOME`), so Starling finds them whatever directory you run it from. A value in the file does **not** override a variable already set in the real environment. [`.env.example`](.env.example) is an annotated template: copy it there and edit.
+
+Starling 0.3 and earlier read a `.env` from your home directory instead. A home-directory `.env` that sets `STARLING_` variables is still read, with a note asking you to move those settings, until you create the new file.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -507,6 +511,7 @@ uv tool install --force "starling @ git+https://github.com/TheGeneCode/Starling@
 |---|---|
 | `No Google Cloud credentials configured.` | Neither `STARLING_GOOGLE_CREDENTIALS` nor `GOOGLE_APPLICATION_CREDENTIALS` is set. See [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials). |
 | `Google Cloud credentials file not found: <path>` | The path is wrong. Check for a stray quote and remember `.env` values do not override a real environment variable of the same name. |
+| Settings in a `.env` file are ignored | Starling reads only `~/.config/starling/.env`, never a `.env` in the current directory. See [Configuration Reference](#configuration-reference). |
 | `Google Cloud credentials path is not a file` | The variable points at the folder rather than the `.json` key inside it. |
 | A `403` mentioning the API has not been used in the project or is disabled | The Text-to-Speech API or billing is not enabled on that project. Both are in the setup section. |
 | `Unknown voice name: X  Did you mean: …?` | A typo in `STARLING_VOICE_NAME` or `STARLING_VOICE_POOL`. Run `starling voices`. Nothing was billed. |
@@ -518,7 +523,7 @@ uv tool install --force "starling @ git+https://github.com/TheGeneCode/Starling@
 | `Starling's capture UI needs a graphical display` | Running headless or over SSH without a display. |
 | `could not read the clipboard` | Linux has no clipboard tool. Install `xclip` or `xsel` (X11), or `wl-clipboard` (Wayland). |
 | A dialog saying `no terminal window could be opened` | `capture` was started without a terminal and could not open one. Your articles are saved; run `starling read`. Linux: install a terminal emulator such as `xterm`, or start `capture` from a terminal. macOS: allow Automation → Terminal under System Settings → Privacy & Security, or start from Terminal. |
-| A reader opened in a new Terminal.app window ignores a setting you `export`ed | That window runs your login shell, not the shell that started `capture`. Put the setting in `.env` or your shell profile. |
+| A reader opened in a new Terminal.app window ignores a setting you `export`ed | That window runs your login shell, not the shell that started `capture`. Put the setting in `~/.config/starling/.env` or your shell profile. |
 | `starling` not found after installing | uv's tool directory is not on `PATH`. Run `uv tool update-shell`, then open a new shell. |
 | An unexpected error, with a pointer to the error log | Full traceback is in `<STARLING_HOME>/logs/errors.log`. Include it in a bug report. |
 | A surprise Google Cloud bill | See [If a charge does appear](#if-a-charge-does-appear). |
@@ -536,7 +541,7 @@ git config core.hooksPath .githooks
 uv run starling --version
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) lists the checks a change must pass, [docs/RELEASING.md](docs/RELEASING.md) covers cutting a release, and [GLOSSARY.md](GLOSSARY.md) defines project vocabulary. Tests never touch the network or real credentials.
+Run from the checkout, Starling reads the repository's own `.env` in place of `~/.config/starling/.env`. [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks a change must pass, [docs/RELEASING.md](docs/RELEASING.md) covers cutting a release, and [GLOSSARY.md](GLOSSARY.md) defines project vocabulary. Tests never touch the network or real credentials.
 
 ---
 
