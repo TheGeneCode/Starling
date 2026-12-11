@@ -19,12 +19,14 @@ Read saved articles aloud. Starling turns `.txt` articles into narrated `.wav` f
 - [What Starling Does](#what-starling-does)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [macOS and Linux](#macos-and-linux)
 - [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials)
-- [What It Costs](#what-it-costs)
-- [Staying on the Free Tier](#staying-on-the-free-tier)
+- [Quick Start](#quick-start)
+- [How to Use](#how-to-use)
 - [Choosing a Voice](#choosing-a-voice)
 - [Pronunciation Guide](#pronunciation-guide)
-- [How to Use](#how-to-use)
+- [What It Costs](#what-it-costs)
+- [Staying on the Free Tier](#staying-on-the-free-tier)
 - [Command Reference](#command-reference)
 - [Configuration Reference](#configuration-reference)
 - [Updates](#updates)
@@ -37,56 +39,74 @@ Read saved articles aloud. Starling turns `.txt` articles into narrated `.wav` f
 
 ## What Starling Does
 
-Starling reads plain-text articles you have saved and narrates them into `.wav` files with Google Cloud's neural voices, one file per article, archiving each input once it is done. It is for people who collect more long-form reading than they get through and would rather listen to it — and who are willing to run their own Google Cloud project to get voices better than a phone's built-in reader.
-
-**Features at a glance**
+Starling narrates each article into one `.wav` file with Google Cloud's neural voices, then archives the input. It is for people who save more long-form reading than they get through, and who are willing to run their own Google Cloud project for voices better than a phone's built-in reader.
 
 | Feature | What it does |
 |---|---|
-| **Clipboard-capture window** | `starling capture` watches your clipboard and saves copied article text and title straight into the input directory |
-| **Pronunciation guide** | A TOML file of words the voice gets wrong and how to spell them so it says them right (e.g. SCOTUS → Scotus) |
-| **Random voice per article** | Picks a different voice from a pool for each article by default, so a batch doesn't sound identical file after file |
-| **Free voice validation** | Every configured voice name is checked against Google's live catalog before anything is billed |
-| **`--dry-run` cost preview** | Reports exactly what a run would synthesize and bill, with no API calls and no credentials needed |
-| **Confirm before reading** | `starling read --confirm` (or `STARLING_CAPTURE_CONFIRM=true`) previews the cost, then asks y/n before calling Google |
-| **Usage log with running total** | Every synthesis appends a line with the character count and the month's running total |
-| **Automatic chunking** | Long articles are split at sentence boundaries to stay under Google's per-request byte limit |
-| **Archiving** | A successfully synthesized input moves to the archive directory, so a batch is safe to re-run |
+| **Clipboard capture** | `starling capture` watches your clipboard and saves copied article text and title straight into the input directory |
+| **Text cleanup** | Strips footnote markers, citations and boilerplate, and turns numbers into words so they are spoken naturally |
+| **Pronunciation guide** | A TOML file of words the voice gets wrong and how to say them (e.g. SCOTUS → Scotus) |
+| **Random voice per article** | A different voice from a pool for each article, so a batch doesn't sound the same file after file |
+| **Cost preview** | `--dry-run` reports what a run would bill without calling Google; `--confirm` shows the same report and asks before synthesizing |
+| **Free voice validation** | Every configured voice name is checked against Google's catalog before anything is billed |
+| **Usage log** | Each article's character count and the month's running total, so you always know where you stand |
+| **Safe re-runs** | Only successfully synthesized inputs are archived; a failed article stays put and is retried next run |
 
 ---
 
 ## Requirements
 
-- Python **3.12 or newer** (`requires-python = ">=3.12"` in `pyproject.toml`).
+- Python **3.12 or newer**.
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
-- A **Google Cloud account with billing enabled** — required even to stay inside the free tier. See [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials).
-- `starling capture` additionally needs **tkinter** and a graphical desktop. On Linux it also needs a clipboard tool: `xclip` or `xsel` (X11), or `wl-clipboard` (Wayland). If tkinter is reported missing, install your distribution's Tk package for Python (for example `python3-tk` on Debian/Ubuntu). Its tests run in CI on Windows, macOS and Linux; real-desktop use is confirmed on Windows only so far. `read`, `voices` and `usage` are cross-platform.
+- A **Google Cloud account with billing enabled** — required even to stay inside the free tier.
+- For `starling capture` only: **tkinter** and a graphical desktop, plus a clipboard tool on Linux. See [macOS and Linux](#macos-and-linux).
+
+`read`, `voices` and `usage` work on any platform.
 
 ---
 
 ## Installation
 
-> **Do not run** `uv tool install` naming the bare `starling` package. The name `starling` on PyPI belongs to an unrelated project. Starling is not published to PyPI — it is installed from its git repository or from a release wheel. (`docs/RELEASING.md` explains why: a direct-reference dependency makes the distribution ineligible for PyPI upload.)
-
-Starling isn't on PyPI, so `uv tool install` needs an exact git tag rather than a bare package name. Check the [Releases page](https://github.com/TheGeneCode/Starling/releases) for the current tag and substitute it for `vX.Y.Z` below:
+Starling is not on PyPI, and the `starling` package there is an unrelated project — never run `uv tool install starling`. Install from a release tag instead, replacing `vX.Y.Z` with the current tag from the [Releases page](https://github.com/TheGeneCode/Starling/releases):
 
 ```
 uv tool install "starling @ git+https://github.com/TheGeneCode/Starling@vX.Y.Z"
 starling --version
 ```
 
-Pinning the tag is deliberate, not an oversight — it means installing never silently picks up an unreviewed commit. Upgrading means re-running the same command with a newer tag and `--force`; see [Updates](#updates).
+To upgrade later, see [Updates](#updates).
 
-Two alternatives:
+Alternatives:
 
 - **Try it without installing:**
   `uvx --from "git+https://github.com/TheGeneCode/Starling@vX.Y.Z" starling --help`
-- **From a release wheel:** download `starling-X.Y.Z-py3-none-any.whl` from the [Releases page](https://github.com/TheGeneCode/Starling/releases), then
-  `uv tool install ./starling-X.Y.Z-py3-none-any.whl`.
+- **From a release wheel:** download `starling-X.Y.Z-py3-none-any.whl` from the Releases page, then
+  `uv tool install ./starling-X.Y.Z-py3-none-any.whl`. Each release carries a `SHA256SUMS` file and a build-provenance attestation, so you can verify the download with `sha256sum -c SHA256SUMS --ignore-missing` or `gh attestation verify starling-X.Y.Z-py3-none-any.whl --repo TheGeneCode/Starling`.
 
-Every release also carries a `SHA256SUMS` file and a build-provenance attestation, so a downloaded wheel can be checked with `sha256sum -c SHA256SUMS --ignore-missing` or `gh attestation verify starling-X.Y.Z-py3-none-any.whl --repo TheGeneCode/Starling`.
+If `starling` is not found after installing, run `uv tool update-shell` and open a new shell.
 
-If `starling` is not found after installing, `uv tool update-shell` puts uv's tool directory on `PATH` (a new shell is needed afterwards).
+---
+
+## macOS and Linux
+
+> **Starling is developed and used on Windows.** On macOS and Linux the full test suite runs in CI on GitHub's runners, but `starling capture` has not yet been tried on a real Mac or Linux desktop. `read`, `voices` and `usage` are plain terminal commands and should work anywhere. If something misbehaves, please [open an issue](https://github.com/TheGeneCode/Starling/issues).
+
+**Installing**
+
+- **macOS:** the built-in `python3` is too old, and uv downloads a suitable Python automatically. If you installed Python 3.12+ with Homebrew, uv uses that instead, and Homebrew's Python has no tkinter, so `starling capture` reports it missing. Fix it with `brew install python-tk@3.13` (matching your Python's version), or reinstall Starling on uv's own Python by adding `--managed-python` to the install command.
+- **Linux:** install your distribution's Tk package for Python (e.g. `python3-tk` on Debian/Ubuntu) and a clipboard tool: `xclip` or `xsel` on X11, or `wl-clipboard` on Wayland.
+- **Verifying a download on macOS:** there is no `sha256sum`; run `shasum -a 256 starling-X.Y.Z-py3-none-any.whl` and compare the result with the wheel's line in `SHA256SUMS`.
+
+**When you close the capture window**
+
+- **Started from a terminal:** the reader runs in that same terminal and `capture` waits for it, so prompts work as normal. Started in the background (`starling capture &`), it gets a new window instead.
+- **Started without a terminal** (Finder, the Dock, a desktop launcher):
+  - **macOS** opens a new Terminal.app window. The first time, macOS asks for permission to control Terminal. Allow it; if you denied it, turn it back on under **System Settings → Privacy & Security → Automation**.
+  - **Linux** opens the first of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal` or `xterm` it finds. Other emulators (kitty, Alacritty, foot, WezTerm…) are not detected: start `capture` from a terminal, or on Debian/Ubuntu register yours as `x-terminal-emulator` with `update-alternatives`.
+  - That new window runs your login shell, so a variable you `export`ed only in the shell that started `capture` is not seen. Put settings in `.env` or your shell profile.
+- **Wayland:** Tk has no native Wayland support and runs through XWayland. The window checks the clipboard with `wl-paste` ten times a second; if it flickers or steals focus, please report it.
+
+**Machine-local files:** the update check keeps its state in `~/Library/Application Support/starling` (macOS) or `$XDG_STATE_HOME/starling`, by default `~/.local/state/starling` (Linux). Everything else lives under `~/Starling` on every platform.
 
 ---
 
@@ -101,9 +121,15 @@ If `starling` is not found after installing, `uv tool update-shell` puts uv's to
 5. Click **CREATE**
 6. Wait for the project to be created, then select it from the dropdown
 
+Keep this project for Starling alone — see [Staying on the Free Tier](#staying-on-the-free-tier) for why.
+
+### Enable Billing
+
+In the Cloud Console, go to **Billing** and link the project to a billing account. The Text-to-Speech API refuses requests without billing, even inside the free tier. Enabling billing is a verification step, not a subscription: Google charges nothing until a month's free allowance is used up.
+
 ### Enable the Text-to-Speech API
 
-1. In the Cloud Console, go to **APIs & Services** > **Library**
+1. Go to **APIs & Services** > **Library**
 2. Search for "Text-to-Speech"
 3. Click on **Cloud Text-to-Speech API**
 4. Click **ENABLE**
@@ -117,7 +143,7 @@ If `starling` is not found after installing, `uv tool update-shell` puts uv's to
    - Service account ID: auto-fills
    - Description: `Service account for article TTS conversion`
 4. Click **CREATE AND CONTINUE**
-5. Click **CONTINUE** (skip the optional steps)
+5. Click **CONTINUE** (skip the optional steps — the account needs no roles)
 6. Click **DONE**
 
 ### Generate and Download the JSON Key File
@@ -128,225 +154,72 @@ If `starling` is not found after installing, `uv tool update-shell` puts uv's to
 4. Select **JSON**
 5. Click **CREATE** — the JSON file will automatically download
 
-### Enable Billing
-
-1. In the Cloud Console, go to **Billing** and link the project to a billing account.
-2. The Text-to-Speech API returns an error without billing enabled, and the free tier is only reachable on a billing-enabled account.
-
 ### Store the Key and Point Starling at It
 
-- Save the downloaded JSON anywhere **outside any git repository** — a home-directory path such as `~/.config/starling/service-account.json` (macOS/Linux) or `%USERPROFILE%\.starling\service-account.json` (Windows) is fine.
-- Point Starling at it, either with a `.env` file in the directory you run `starling` from, or with a real environment variable:
-  ```
-  STARLING_GOOGLE_CREDENTIALS=~/.config/starling/service-account.json
-  ```
-- `~` is expanded (`config.py:_env_path`). If `STARLING_GOOGLE_CREDENTIALS` is unset, Starling falls back to Google's own `GOOGLE_APPLICATION_CREDENTIALS`.
+Move the downloaded JSON somewhere **outside any git repository**, such as `~/.config/starling/service-account.json`, then point Starling at it — in a `.env` file in the directory you run `starling` from, or as a real environment variable:
+
+```
+STARLING_GOOGLE_CREDENTIALS=~/.config/starling/service-account.json
+```
+
+`~` is expanded. If `STARLING_GOOGLE_CREDENTIALS` is unset, Starling falls back to Google's own `GOOGLE_APPLICATION_CREDENTIALS`.
 
 > ### ⚠ The JSON key is a credential
 >
 > Anyone holding this file can spend money on your Google Cloud account. Treat it like a password:
 >
 > - **Never commit it.** Never paste it into an issue, a chat, a screenshot, or a gist.
-> - Keep it outside any directory you might `git add -A` in. Starling's own `.gitignore` covers `tts-service-account.json` and `.env`, but that only protects *this* repository.
-> - Grant the service account **no IAM roles**. The steps above skip role assignment on purpose — Text-to-Speech does not need one, and a role-less key is the smallest possible blast radius.
+> - Keep it outside any directory you might `git add -A` in.
+> - Grant the service account **no IAM roles**. Text-to-Speech does not need one, and a role-less key is the smallest possible blast radius.
 > - If the key ever leaks, follow the runbook in [SECURITY.md](SECURITY.md). Deleting the commit is **not** enough; the key must be revoked and replaced.
 
 ---
 
-## What It Costs
+## Quick Start
 
-Starling calls the Google Cloud Text-to-Speech API using **your** service-account key, so **you** are billed on **your own** Google Cloud account. Google requires billing to be enabled before the API can be used at all, and charges automatically once a month's free allowance is exhausted. Starling never sees, holds, or proxies a payment.
+```
+starling read --dry-run     # costs nothing, needs no key: see what would be billed
+starling read               # synthesize; prompts before overwriting an existing .wav
+starling usage              # this month's character total
+```
 
-> All figures below are from Google's pricing page, checked on **2 September 2026**: <https://cloud.google.com/text-to-speech/pricing>. Google can change them; check the page before a large run.
-
-**How Google counts.** Billing is per **character of input**, including spaces and newline characters. SSML tags count too, except `<mark>` — Starling sends plain text, so that does not apply here. Starling bills the text **after** cleanup: the character count logged and charged is the length of the text once `remove_citations` has run (`src/starling/reader.py`), so citation stripping genuinely reduces the bill.
-
-**Free tier and price by voice family** — reproduced from the pricing page:
-
-| Voice family | Free per month | After the free tier |
-|---|---|---|
-| **Chirp 3: HD** *(Starling's default)* | 1,000,000 characters | US$0.00003/char — **US$30 per 1M** |
-| Neural2 | 1,000,000 characters | US$0.000016/char — US$16 per 1M |
-| Polyglot (Preview) | 1,000,000 characters | US$0.000016/char — US$16 per 1M |
-| Studio | 1,000,000 characters | US$0.00016/char — US$160 per 1M |
-| WaveNet | 4,000,000 characters | US$0.000004/char — US$4 per 1M |
-| Standard | 4,000,000 characters | US$0.000004/char — US$4 per 1M |
-| Instant custom voice | none | US$0.00006/char — US$60 per 1M |
-| Gemini-TTS models | none | Priced per token, not per character |
-
-Google lists Standard and WaveNet under one SKU, and Neural2 and Polyglot under another — do not assume mixing families within one SKU gives you two separate allowances.
-
-**What a typical article costs.** A typical saved article is about **6,000 characters** (the median of 445 real articles in the author's usage log; the 10th–90th percentile range is roughly 3,200–9,800). On the default Chirp 3: HD:
-
-| If you read | Characters | Cost |
-|---|---|---|
-| ~165 articles in a month | ~1,000,000 | **US$0.00** — inside the free tier |
-| One more article past that | +6,000 | **US$0.18** |
-| 300 articles in a month | 1,800,000 | **US$24.00** (800,000 billable × US$30/1M) |
-
-**Most personal use costs nothing.** A hundred articles a month is roughly 600,000 characters and stays comfortably inside the free tier. Switching to Neural2 halves the overage rate to about US$0.10 an article; Standard drops it to about US$0.02 and quadruples the free allowance to 4,000,000 characters — see [Choosing a Voice](#choosing-a-voice).
-
-### Keeping Track
-
-1. **`starling read --dry-run`** — reports every file's character count, chunk count, the month's running total, and what the month would total afterwards. It makes **no API calls and needs no credentials**, so it costs nothing and works before you have a key. Run it before any large batch.
-2. **The usage log** — `read` appends one line per file to `<STARLING_HOME>/logs/usage.log`, with the timestamp, filename, voice, character count, and a running monthly total:
-   ```
-   2026-09-02 14:32:15 | how-to-read-a-book | voice: en-US-Chirp3-HD-Aoede | characters: 5,966 | monthly total: 125,432
-   ```
-3. **`starling usage`** — prints this month's total on demand. `read` prints the same line before every file, so you see the total climb during a batch.
-4. **The `Billing:` line** — before synthesizing anything, `read` and `voices` print which voice families are in play and link to the pricing page.
-
-> **The percentage Starling prints is measured against 1,000,000 characters.** That is exactly the Chirp 3: HD, Neural2, Studio and Polyglot allowance, so it is accurate for the default configuration — but if you switch to Standard or WaveNet, whose allowance is 4,000,000, it overstates how much of your free tier you have used.
->
-> **Starling's log is a record, not a limit.** It cannot stop a charge — the only controls
-> that can are on Google's side. See [Staying on the Free
-> Tier](#staying-on-the-free-tier) for the budget alert, the quota cap, and the off-switch,
-> with the steps for each.
+`starling read` picks up every `.txt` file in the input directory (`~/Starling/input` by default, created on first run). Put an article there by hand, or use `starling capture`.
 
 ---
 
-## Staying on the Free Tier
+## How to Use
 
-Most people who run Starling never pay Google anything. The free allowance is monthly and it
-is large: on the default Chirp 3: HD voices it covers roughly 165 typical articles a month,
-and on Standard or WaveNet voices roughly four times that — see
-[What It Costs](#what-it-costs) for the figures. Enabling billing is a verification step, not
-a subscription; Google charges nothing until a month's free allowance is used up. Starling
-itself never sees or handles a payment.
+### Capturing articles
 
-The risk worth protecting against is not a surprise subscription. It is a single oversized
-batch — a folder you forgot was full, a re-run of an archive — quietly spending past the
-allowance. Everything below is about making that impossible to do by accident, and impossible
-to do without hearing about it.
+1. Run **`starling capture`**. A small always-on-top window opens and watches the clipboard.
+2. For each article, copy the **body text** and the **title**, in either order. Starling keeps the longer as the body and turns the shorter into a filename, saves `<title>.txt` into the input directory, and clears both slots for the next article.
+3. Close the window. Starling runs `starling read` for you: on Windows in a new console window; on macOS and Linux in the terminal you started `capture` from, or a new one if there is none ([details](#macos-and-linux)).
 
-### What each protection actually buys you
+Set `STARLING_CAPTURE_CONFIRM=true` to have that reader show the cost report and ask before synthesizing.
 
-| Protection | Does it stop spending? | Setup |
+### What the cleanup does
+
+| Stage | When | What happens |
 |---|---|---|
-| A project used by nothing but Starling | No — but it keeps every control below scoped to Starling alone | 2 min, once |
-| `starling read --dry-run` before a batch | Prevents the mistake before an API call exists | 5 sec, every batch |
-| A Cloud Billing budget alert | **No.** Email only — Google is explicit that a budget does not cap usage | 3 min, once |
-| A quota cap on the Text-to-Speech API | Partly — it caps the *rate*, so a runaway batch crawls instead of sprinting | 3 min, once |
-| Disabling the Text-to-Speech API between batches | **Yes.** Nothing can be synthesized on the project at all | 30 sec, each way |
-| Choosing a Standard or WaveNet voice | No — but it quadruples the free allowance and cuts the overage rate | 1 min, once |
+| Footnote markers | `capture`, on save | `[1]`, `[2]` … removed |
+| Boilerplate truncation | `capture`, on save | Everything from the first `Related:` onward is dropped, as is everything from a line reading exactly `For more` or `THE LATEST NEWS` |
+| Citation removal | `read`, per file | Parenthetical academic citations such as `(Author, 2020, p. 14)` and any remaining `[n]` markers |
+| Pronunciation guide | `read`, per file | Your [pronunciation](#pronunciation-guide) rewrites |
+| **Numbers to words** | `read`, per file | `1,234` → `one thousand two hundred and thirty-four`; `$1,300 million` → `1.3 billion dollars` |
+| Chunking | `read`, per file | Long articles are split at sentence boundaries to fit Google's 5,000-byte request limit, then joined back into one `.wav` |
 
-Do the first three. Add the fourth if you want a ceiling; add the fifth if you want a true
-off-switch between batches.
+You are billed for the text *after* cleanup, so stripped citations cost nothing.
 
-### 1. Give Starling its own project
+### Where things land
 
-Everything below is set *per project*. If Starling shares a project with anything else, a
-quota cap or a disabled API takes that other thing down with it, and a budget alert reports
-their combined spend. The setup in [Set Up Google Cloud
-Credentials](#set-up-google-cloud-credentials) already creates a fresh project — keep it that
-way, and keep the Text-to-Speech API the only API enabled on it. The service account still
-gets no IAM roles, for the same reason.
+| Directory | Default | What it holds |
+|---|---|---|
+| Input | `~/Starling/input` | `.txt` files waiting to be read |
+| Output | `~/Starling/output` | Generated `.wav` files (mono, 16-bit, 24 kHz) |
+| Archive | `~/Starling/archive` | Inputs that were successfully synthesized |
+| Logs | `~/Starling/logs/` | `usage.log` and `errors.log` (rolls to `errors.log.1` at 1 MB) |
 
-### 2. Preview every batch with `--dry-run`
-
-`starling read --dry-run` reports each file's character count, the month's running total, and
-what the month would total afterwards. It makes no API calls and needs no credentials, so it
-cannot cost anything — and it is the only control here that catches the mistake *before* it
-happens. You can use `--dry-run` capabilities in conjunction with `capture` by setting `STARLING_CAPTURE_CONFIRM=true` in your `.env` file. See [Keeping Track](#keeping-track).
-
-### 3. Set a budget alert so you hear about it fast
-
-A budget does not cap anything. Google says so plainly: an alerts-only budget "doesn't
-automatically cap Google Cloud or Google Maps Platform usage or spending". What it buys you is
-speed — you find out in hours instead of at the end of the month.
-
-1. In the Cloud Console, go to **Billing → Budgets & alerts**.
-2. Click **CREATE BUDGET**.
-3. Name it (e.g. `starling`), and under **Scope** set **Projects** to your Starling project
-   only. Optionally narrow **Services** to *Cloud Text-to-Speech API*.
-4. Set the **Target amount** to a small absolute figure — US$1 is a good choice, because at
-   these prices US$1 of overage is already far more than a normal month.
-5. Under **Actions**, keep the percent-of-budget threshold rules and add ones you will notice:
-   50% and 100% of **actual** spend, plus 100% of **forecasted** spend, which fires while the
-   month is still running.
-6. Leave **Email alerts to billing admins and users** checked, and confirm the address that
-   receives them is one you read.
-
-Alerts go to Billing Account Administrators and Billing Account Users on the billing account,
-and — for a single-project budget — optionally to Project Owners. Full options:
-[Cloud Billing budget alerts](https://cloud.google.com/billing/docs/how-to/budgets).
-
-### 4. Cap the API quota to put a ceiling on the rate
-
-Google does not offer a characters-per-month quota for Text-to-Speech, so this is not a
-monthly cap. What you can lower is **requests per minute**, and because a request carries at
-most 5,000 bytes, a low request rate does put a hard ceiling on how fast a runaway batch can
-spend.
-
-1. Go to **IAM & Admin → Quotas & System Limits**.
-2. Filter on **Service: Cloud Text-to-Speech API**.
-3. Select the quota that matches the voices you use, and click **EDIT**:
-   - `Chirp3RequestsPerMinutePerProject` — default 200 — Starling's default voices
-   - `Neural2RequestsPerMinutePerProject` — default 1,000
-   - `StudioRequestsPerMinutePerProject` — default 500
-   - `RequestsPerMinutePerProject` — default 1,000 — everything else, Standard and WaveNet included
-4. Enter a low new value. Starling sends one request per chunk, and an article of a few
-   thousand characters is a handful of chunks, so something like **5 requests per minute** is
-   ample for personal batches — it just makes a large batch take longer.
-5. Save, then reload the page and confirm the new value is the one now shown. Google reviews
-   quota adjustment requests and does not promise they apply instantly, so treat a cap as in
-   force only once the console shows it.
-
-Reference: [Text-to-Speech quotas and limits](https://cloud.google.com/text-to-speech/quotas).
-
-### 5. Turn the API off between batches
-
-This is the only setting here that makes spending genuinely impossible, and it takes seconds.
-
-- **Off:** **APIs & Services → Enabled APIs & services → Cloud Text-to-Speech API →
-  DISABLE API**. With the API disabled, nothing on the project can synthesize anything —
-  not a runaway batch, and not a key that leaked.
-- **On:** the same page, **ENABLE**, just before a batch.
-
-While it is off, `starling read` and `starling voices` both fail with a `403` naming the
-disabled API. `starling read --dry-run` and `starling usage` still work, because neither calls
-the API.
-
-### 6. Pick a voice family with more headroom
-
-Standard and WaveNet voices carry a much larger free allowance than the Chirp 3: HD default
-and are far cheaper past it — the exact figures are in the table under
-[What It Costs](#what-it-costs). If you read enough that the default allowance is a real
-constraint, switching family is the single biggest change you can make:
-
-```
-STARLING_VOICE_MODE=fixed
-STARLING_VOICE_NAME=en-US-Standard-C
-```
-
-Run `starling voices` to see what your language offers, and read
-[Choosing a Voice](#choosing-a-voice) for what each family sounds like.
-
-> **Starling's percentage assumes a 1,000,000-character allowance.** If you switch to a family
-> with a larger one, the percentage Starling prints overstates how much of it you have used.
-
-### If you want an automatic shut-off (advanced)
-
-Google documents a way to make a budget actually stop spending: the budget publishes to a
-Pub/Sub topic, and a Cloud Run function calls the Cloud Billing API to unlink the billing
-account from the project. Google attaches serious warnings to it — resources "might be
-irretrievably deleted", there is a delay between incurring cost and the notification arriving
-so you can still overshoot, and re-enabling billing is manual with "no guarantee of service
-recovery". It also requires Billing Account Administrator rights.
-
-For Starling alone this is more machinery than the problem deserves; disabling the
-Text-to-Speech API between batches gets you a harder stop with none of the risk. If you want
-it anyway: [Disable billing with
-notifications](https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications).
-
-### If a charge does appear
-
-1. Disable the Text-to-Speech API (step 5) — that stops anything further immediately.
-2. Run `starling usage` and open `<STARLING_HOME>/logs/usage.log`. Every synthesized file is
-   there with its character count, so you can see exactly which batch did it.
-3. Check **Billing → Reports**, filtered to the project, for what Google actually billed.
-4. The free allowance is monthly, so the meter starts again next month. Before your next
-   batch, set the budget alert and the quota cap if you have not.
+`read` writes `<input name>.wav` to the output directory. Only once a file is synthesized **and** logged does its input move to the archive, so a failed article stays in the input directory and is retried on the next run.
 
 ---
 
@@ -354,17 +227,17 @@ notifications](https://cloud.google.com/billing/docs/how-to/disable-billing-with
 
 ### Voice families
 
-Google groups its voices into families that differ in both quality and price. Starling derives the family from the voice name (`en-US-Chirp3-HD-Aoede` → `Chirp3-HD`; `en-US-Neural2-C` → `Neural2`), because the API does not return it as a field.
+Google groups its voices into families that differ in quality and price. Starling reads the family from the voice name: `en-US-Chirp3-HD-Aoede` is `Chirp3-HD`, `en-US-Neural2-C` is `Neural2`.
 
-| Family | Sounds like | Price after free tier |
-|---|---|---|
-| **Chirp 3: HD** | Google's newest generation. Natural prosody and pacing; the closest to a person reading. **Starling's default.** | US$30 per 1M |
-| **Neural2** | Previous-generation neural. Clearly synthetic on long passages but perfectly listenable, at roughly half the price. | US$16 per 1M |
-| **Standard** | Older parametric synthesis. Noticeably robotic, flat prosody — but the cheapest option with the largest free allowance. | US$4 per 1M |
-| Studio | Tuned for long-form narration; the most expensive family by a wide margin. | US$160 per 1M |
-| WaveNet | Legacy neural, priced like Standard. | US$4 per 1M |
+| Family | Sounds like |
+|---|---|
+| **Chirp 3: HD** | Google's newest generation. Natural prosody and pacing; the closest to a person reading. **Starling's default.** |
+| **Neural2** | Previous-generation neural. Clearly synthetic on long passages but perfectly listenable, at about half the price. |
+| **Standard** | Older parametric synthesis. Noticeably robotic, flat prosody — but the cheapest, with the largest free allowance. |
+| Studio | Tuned for long-form narration; by far the most expensive. |
+| WaveNet | Legacy neural, priced like Standard. |
 
-Leave it on Chirp 3: HD unless you are reading more than about 165 articles a month; at that point Standard costs about a ninth as much and has four times the free allowance.
+Prices and free allowances are in [What It Costs](#what-it-costs). Stay on Chirp 3: HD unless you read more than about 165 articles a month; past that, Standard's overage rate is about a seventh of Chirp 3: HD's and its free allowance is four times larger.
 
 ### Listing the voices Google offers
 
@@ -373,11 +246,11 @@ starling voices          # uses STARLING_LANGUAGE_CODE, default en-US
 starling voices en-GB
 ```
 
-Queries Google's live catalog, so it never goes stale, and prints `VOICE`, `GENDER`, `FAMILY` columns followed by the billing line. The underlying `ListVoices` call is **not billed**.
+Prints each voice's name, gender and family from Google's live catalog. This call is **not billed**.
 
 ### Fixed voice or a random pool
 
-Starling defaults to `random`: it picks a different voice from a pool for **each article** (one voice narrates a whole article — the voice is chosen per file, never per chunk). The default pool is the 22 `en-US-Chirp3-HD-*` voices.
+By default Starling picks a different voice for **each article** from a pool of the 22 `en-US-Chirp3-HD-*` voices. One voice narrates a whole article.
 
 ```dotenv
 # Always the same voice
@@ -389,7 +262,7 @@ STARLING_VOICE_MODE=random
 STARLING_VOICE_POOL=en-US-Chirp3-HD-Aoede,en-US-Chirp3-HD-Puck,en-US-Chirp3-HD-Charon
 ```
 
-Names are matched case-insensitively and duplicates are dropped. Every configured name is checked against Google's live catalog **before** anything is synthesized, so a typo costs nothing and produces a `Did you mean:` suggestion. Setting `STARLING_VOICE_POOL` to a value containing no names is an error rather than a silent fallback — unset the variable instead. Mixing families in one pool is allowed, and each is billed at its own family's rate.
+Names are case-insensitive and duplicates are dropped. Every name is checked against Google's catalog **before** anything is synthesized, so a typo costs nothing and gets a `Did you mean:` suggestion. A pool may mix families; each article is billed at its own voice's family rate.
 
 ---
 
@@ -426,57 +299,149 @@ Tips for the spoken form:
 
 ---
 
-## How to Use
+## What It Costs
 
-### The capture → read workflow
+Starling calls Google Cloud Text-to-Speech with **your** key, so **you** are billed on **your own** Google Cloud account once a month's free allowance is used up. Starling never sees or handles a payment.
 
-1. **`starling capture`** opens a small always-on-top window that watches the clipboard. Copy two things from an article: the **body text** and the **title**. Starling saves the *longer* of the two as the article body and uses the *shorter*, stripped to filename-safe characters, as the filename — writing `<title>.txt` into the input directory. Both slots then clear, ready for the next article. Closing the window launches `starling read` automatically: on Windows, in a new console; on macOS and Linux, in the terminal you started `capture` from (`capture` waits for it), or, when started without one, in a new Terminal.app or terminal emulator window. On macOS the first such launch asks permission to control Terminal.
-2. **`starling read`** synthesizes every `.txt` in the input directory.
+> All figures below are from Google's pricing page, checked on **10 December 2026**: <https://cloud.google.com/text-to-speech/pricing>. Google can change them; check the page before a large run.
 
-You can skip `capture` entirely and drop `.txt` files into the input directory yourself.
+**How Google counts.** Billing is per **character** of text sent, including spaces and newlines. (SSML tags would count too, but Starling sends plain text.) The count is taken after Starling's cleanup, so stripped citations are not billed.
 
-### What the cleanup does
-
-| Stage | When | What happens |
+| Voice family | Free per month | After the free tier |
 |---|---|---|
-| Footnote markers | `capture`, on save | `[1]`, `[2]` … removed |
-| Boilerplate truncation | `capture`, on save | Everything from the first `Related:` onward is dropped, as is everything from a line reading exactly `For more` or `THE LATEST NEWS` |
-| Citation removal | `read`, per file | Parenthetical academic citations such as `(Author, 2020, p. 14)` and any remaining `[n]` markers |
-| **Numbers to words** | `read`, per file | `1,234` → `one thousand two hundred and thirty-four`; `$1,300 million` → `1.3 billion dollars`, so figures are spoken naturally rather than digit by digit |
-| Chunking | `read`, per file | Split at sentence boundaries into pieces of at most **4,500 UTF-8 bytes** |
+| **Chirp 3: HD** *(Starling's default)* | 1,000,000 characters | US$0.00003/char — **US$30 per 1M** |
+| Neural2 | 1,000,000 characters | US$0.000016/char — US$16 per 1M |
+| Polyglot (Preview) | 1,000,000 characters | US$0.000016/char — US$16 per 1M |
+| Studio | 1,000,000 characters | US$0.00016/char — US$160 per 1M |
+| WaveNet | 4,000,000 characters | US$0.000004/char — US$4 per 1M |
+| Standard | 4,000,000 characters | US$0.000004/char — US$4 per 1M |
+| Instant custom voice | none | US$0.00006/char — US$60 per 1M |
+| Gemini-TTS models | none | Priced per token, not per character |
 
-### Chunking and the API limit
+Google lists Standard and WaveNet under one SKU, and Neural2 and Polyglot under another, so mixing families within one SKU does not give you two allowances.
 
-Google's `synthesize_speech` accepts at most 5,000 bytes per request. Starling splits at 4,500 to leave margin, sends one request per chunk, and concatenates the returned raw LINEAR16 audio into a single WAV (mono, 16-bit, 24,000 Hz), so a long article is one seamless file, not a folder of fragments. The chunk limit is measured in **bytes** while billing is counted in **characters**; for plain ASCII the two coincide.
+**A typical article** is about **6,000 characters** (most fall between about 3,200 and 9,800). On the default Chirp 3: HD:
 
-### Where things land
-
-| Directory | Default | What it holds |
+| If you read | Characters | Cost |
 |---|---|---|
-| Input | `~/Starling/input` | `.txt` files waiting to be read |
-| Output | `~/Starling/output` | Generated `.wav` files |
-| Archive | `~/Starling/archive` | Inputs that were successfully synthesized |
-| Logs | `~/Starling/logs/` | `usage.log` and `errors.log` (capped: rolls to `errors.log.1` at 1 MB) |
+| ~165 articles in a month | ~1,000,000 | **US$0.00** — inside the free tier |
+| One more article past that | +6,000 | **US$0.18** |
+| 300 articles in a month | 1,800,000 | **US$24.00** (800,000 billable × US$30/1M) |
 
-`read` writes `<input stem>.wav` to the output directory and, only after a file is successfully synthesized **and** logged, moves the input into the archive — so a failed article stays in the input directory and is retried on the next run. All directories are created on first run.
+**Most personal use costs nothing.** A hundred articles a month is about 600,000 characters. Past the free tier, Neural2 costs about US$0.10 an article and Standard about US$0.02 — see [Choosing a Voice](#choosing-a-voice).
 
-### A first run
+### Keeping Track
 
-```
-starling read --dry-run     # costs nothing, needs no key: see what would be billed
-starling read               # synthesize; prompts before overwriting an existing .wav
-starling usage               # this month's character total
-```
+- **`starling read --dry-run`** reports each file's character count and what the month would total afterwards. It makes no API calls and needs no credentials. Run it before any large batch.
+- **`starling usage`** prints this month's total. `read` prints the same line before every file, so you watch it climb during a batch.
+- **The usage log**, `<STARLING_HOME>/logs/usage.log`, gets one line per article:
+  ```
+  2026-09-02 14:32:15 | how-to-read-a-book | voice: en-US-Chirp3-HD-Aoede | characters: 5,966 | monthly total: 125,432
+  ```
+- **The `Billing:` line** printed by `read` and `voices` names the voice families in play and links to the pricing page.
+
+> **The percentage Starling prints assumes a 1,000,000-character allowance.** That is right for the default Chirp 3: HD voices, but overstates your usage on Standard or WaveNet, whose allowance is 4,000,000.
+>
+> **The log is a record, not a limit.** It cannot stop a charge; only controls on Google's side can. See [Staying on the Free Tier](#staying-on-the-free-tier).
+
+---
+
+## Staying on the Free Tier
+
+The realistic risk is not a subscription. It is a single oversized batch — a folder you forgot was full, a re-run of an archive — quietly spending past the allowance. The steps below make that hard to do by accident, and impossible to do without hearing about it.
+
+| Protection | Does it stop spending? | Setup |
+|---|---|---|
+| A project used by nothing but Starling | No — but it keeps every control below scoped to Starling alone | 2 min, once |
+| `starling read --dry-run` before a batch | Prevents the mistake before an API call exists | 5 sec, every batch |
+| A Cloud Billing budget alert | **No.** Email only — Google is explicit that a budget does not cap usage | 3 min, once |
+| A quota cap on the Text-to-Speech API | Partly — it caps the *rate*, so a runaway batch crawls instead of sprinting | 3 min, once |
+| Disabling the Text-to-Speech API between batches | **Yes.** Nothing can be synthesized on the project at all | 30 sec, each way |
+| Choosing a Standard or WaveNet voice | No — but it quadruples the free allowance and cuts the overage rate | 1 min, once |
+
+Do the first three. Add the fourth if you want a ceiling, and the fifth if you want a true off-switch between batches.
+
+### 1. Give Starling its own project
+
+Everything below is set *per project*. If Starling shares a project with anything else, a quota cap or a disabled API takes that other thing down too, and a budget alert reports their combined spend. Keep the project from [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials) for Starling alone, with Text-to-Speech the only API enabled.
+
+### 2. Preview every batch with `--dry-run`
+
+`starling read --dry-run` is the only control here that catches the mistake *before* it happens, and it costs nothing. To get the same preview from `capture`, set `STARLING_CAPTURE_CONFIRM=true`; to get it on demand, use `starling read --confirm`.
+
+### 3. Set a budget alert so you hear about it fast
+
+A budget does not cap anything. Google says so plainly: an alerts-only budget "doesn't automatically cap Google Cloud or Google Maps Platform usage or spending". What it buys you is speed — you find out in hours instead of at the end of the month.
+
+1. In the Cloud Console, go to **Billing → Budgets & alerts**.
+2. Click **CREATE BUDGET**.
+3. Name it (e.g. `starling`), and under **Scope** set **Projects** to your Starling project
+   only. Optionally narrow **Services** to *Cloud Text-to-Speech API*.
+4. Set the **Target amount** to a small absolute figure — US$1 is a good choice, because at
+   these prices US$1 of overage is already far more than a normal month.
+5. Under **Actions**, keep the percent-of-budget threshold rules and add ones you will notice:
+   50% and 100% of **actual** spend, plus 100% of **forecasted** spend, which fires while the
+   month is still running.
+6. Leave **Email alerts to billing admins and users** checked, and confirm the address that
+   receives them is one you read.
+
+Full options: [Cloud Billing budget alerts](https://cloud.google.com/billing/docs/how-to/budgets).
+
+### 4. Cap the API quota to put a ceiling on the rate
+
+Google offers no characters-per-month quota for Text-to-Speech, but you can lower **requests per minute**. Each request carries at most 5,000 bytes, so a low request rate puts a hard ceiling on how fast a runaway batch can spend.
+
+1. Go to **IAM & Admin → Quotas & System Limits**.
+2. Filter on **Service: Cloud Text-to-Speech API**.
+3. Select the quota that matches the voices you use, and click **EDIT**:
+   - `Chirp3RequestsPerMinutePerProject` — default 200 — Starling's default voices
+   - `Neural2RequestsPerMinutePerProject` — default 1,000
+   - `StudioRequestsPerMinutePerProject` — default 500
+   - `RequestsPerMinutePerProject` — default 1,000 — everything else, Standard and WaveNet included
+4. Enter a low value. A typical article is a handful of requests, so **5 requests per minute**
+   is ample for personal batches — a large batch just takes longer.
+5. Save, then reload the page and confirm the console shows the new value. Google does not
+   promise quota changes apply instantly.
+
+Reference: [Text-to-Speech quotas and limits](https://cloud.google.com/text-to-speech/quotas).
+
+### 5. Turn the API off between batches
+
+The only setting here that makes spending impossible, and it takes seconds.
+
+- **Off:** **APIs & Services → Enabled APIs & services → Cloud Text-to-Speech API →
+  DISABLE API**. Nothing on the project can synthesize anything — not a runaway batch, and
+  not a leaked key.
+- **On:** the same page, **ENABLE**, just before a batch.
+
+While it is off, `starling read` and `starling voices` fail with a `403` naming the disabled API. `starling read --dry-run` and `starling usage` still work.
+
+### 6. Pick a voice family with more headroom
+
+If the default allowance is a real constraint, switching to Standard or WaveNet is the biggest change you can make — see [Choosing a Voice](#choosing-a-voice).
+
+### If you want an automatic shut-off (advanced)
+
+Google documents a budget that unlinks billing from the project when it fires: [Disable billing with notifications](https://cloud.google.com/billing/docs/how-to/disable-billing-with-notifications). Google warns it can irretrievably delete resources, can still overshoot, and needs Billing Account Administrator rights. For Starling, disabling the API between batches is a harder stop with none of that risk.
+
+### If a charge does appear
+
+1. Disable the Text-to-Speech API (step 5) — that stops anything further immediately.
+2. Run `starling usage` and open `<STARLING_HOME>/logs/usage.log`. Every synthesized file is
+   there with its character count, so you can see exactly which batch did it.
+3. Check **Billing → Reports**, filtered to the project, for what Google actually billed.
+4. The free allowance is monthly, so the meter starts again next month. Before your next
+   batch, set the budget alert and the quota cap if you have not.
 
 ---
 
 ## Command Reference
 
-Bare `starling` (no subcommand) is shorthand for `starling read`. A leading `-h`/`--help`/`--version` is still handled by the root parser.
+Bare `starling` (no subcommand) runs `starling read`.
 
 | Command | What it does |
 |---|---|
-| `starling read [--input-dir PATH] [-y\|--yes\|--overwrite] [--dry-run\|--confirm] [--pause-on-error]` | Synthesize every `.txt` in the input directory. The default command. |
+| `starling read [--input-dir PATH] [-y\|--yes\|--overwrite] [--dry-run\|--confirm] [--pause-on-error]` | Synthesize every `.txt` in the input directory. |
 | `starling capture` | Open the clipboard-capture window that saves articles into the input directory. |
 | `starling voices [LANGUAGE_CODE]` | List the Google voices available for a language (defaults to `STARLING_LANGUAGE_CODE`). |
 | `starling usage` | Print this month's character total from the usage log. |
@@ -485,18 +450,16 @@ Bare `starling` (no subcommand) is shorthand for `starling read`. A leading `-h`
 - `--input-dir PATH` — read `.txt` files from `PATH` for this run instead of `STARLING_INPUT_DIR`.
 - `-y`, `--yes`, `--overwrite` — overwrite an existing `.wav` without prompting.
 - `--dry-run` — report what would be synthesized and billed, without calling Google or needing credentials.
-- `--confirm` — print the dry-run report, then ask before synthesizing for real. (Mutually exclusive with `--dry-run`.)
-- `--pause-on-error` — if any file failed, wait for Enter before exiting. `starling capture` passes this when it opens a console or terminal window for the reader, so that window stays open when something went wrong.
+- `--confirm` — print the dry-run report, then ask before synthesizing. Cannot be combined with `--dry-run`.
+- `--pause-on-error` — if any file failed, wait for Enter before exiting. `capture` passes this to the reader window it opens, so that window stays open when something went wrong.
 
-`read` ends by listing every file that failed and why, and exits with status 1 if any did.
-
-`Ctrl-C` exits cleanly with status 130.
+`read` ends by listing every file that failed and why, and exits with status 1 if any did. `Ctrl-C` exits with status 130.
 
 ---
 
 ## Configuration Reference
 
-Starling reads a `.env` file **from the directory you run it in**, and `.env` values do **not** override variables already set in the real environment.
+Starling reads a `.env` file **from the directory you run it in**. A `.env` value does **not** override a variable already set in the real environment. [`.env.example`](.env.example) is an annotated template.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -510,37 +473,31 @@ Starling reads a `.env` file **from the directory you run it in**, and `.env` va
 | `STARLING_LANGUAGE_CODE` | `en-US` | BCP-47 language tag to synthesize in. |
 | `STARLING_VOICE_MODE` | `random` | `random` (draw from the pool per article) or `fixed`. |
 | `STARLING_VOICE_NAME` | `en-US-Chirp3-HD-Enceladus` | The voice used when `STARLING_VOICE_MODE=fixed`. |
-| `STARLING_VOICE_POOL` | the 22 built-in `en-US-Chirp3-HD-*` voices | Comma-separated pool for `random` mode. |
+| `STARLING_VOICE_POOL` | the 22 built-in `en-US-Chirp3-HD-*` voices | Comma-separated pool for `random` mode. A value with no names is an error; unset it instead. |
 | `STARLING_PRONUNCIATIONS` | `<STARLING_HOME>/pronunciations.toml` | Your pronunciation guide. Optional at the default path; an error if set here and missing. |
 | `STARLING_CAPTURE_CONFIRM` | off | `true` makes `capture` launch the reader with `--confirm`: it prints the `--dry-run` report and asks before synthesizing. |
 | `STARLING_UPDATE_CHECK` | enabled | Set to `false`, `0`, `no` or `off` to disable the weekly release check. |
 
-`GOOGLE_APPLICATION_CREDENTIALS` is read as a fallback when `STARLING_GOOGLE_CREDENTIALS` is unset, and Starling also *sets* it at runtime so the Google client library can find the key.
-
-> **Migration note:** the old `TTS_VOICE_NAME` / `TTS_LANGUAGE_CODE` variables were renamed to `STARLING_VOICE_NAME` / `STARLING_LANGUAGE_CODE`; `TTS_MODEL` was removed (it was read but never used). The old names are ignored.
-
-See `.env.example` for the annotated version of this table.
+Starling also *sets* `GOOGLE_APPLICATION_CREDENTIALS` at runtime so the Google client library can find the key.
 
 ---
 
 ## Updates
 
-Starling checks GitHub for a newer release at most once every 7 days. The check runs on a background thread, never blocks, never prompts, and prints at most one line on a *later* run:
+At most once every 7 days, Starling checks GitHub for a newer release on a background thread. It never blocks or prompts; if there is one, a later run prints:
 
 ```
 A new Starling release is available: v0.2.0 (you have 0.1.0)
 https://github.com/TheGeneCode/Starling/releases
 ```
 
-Every failure mode — no network, timeout, rate limit, malformed response, unwritable state file — is a silent no-op. The request is a plain GET of the public releases API and sends no identifiers; GitHub sees only what any web request carries (your IP address and a generic `python-requests` user agent). The check is skipped entirely when Starling runs from a source checkout. Throttle state lives in the platform's local app-data directory, not in `STARLING_HOME`.
+Any failure (no network, rate limit, bad response) is silently ignored. The request is a plain GET of the public releases API and sends no identifiers; GitHub sees only what any web request carries (your IP address and a generic `python-requests` user agent). The check is skipped when Starling runs from a source checkout. Its throttle state lives in your platform's local app-data directory. To turn it off, set `STARLING_UPDATE_CHECK=false`.
 
-There is no auto-updater. Upgrade by re-running the install command with a newer tag and `--force` — check the [Releases page](https://github.com/TheGeneCode/Starling/releases) for the current one:
+There is no auto-updater. To upgrade, re-run the install command with the new tag and `--force`:
 
 ```
 uv tool install --force "starling @ git+https://github.com/TheGeneCode/Starling@vX.Y.Z"
 ```
-
-To turn the check off: `STARLING_UPDATE_CHECK=false` in `.env` or the environment.
 
 ---
 
@@ -551,11 +508,11 @@ To turn the check off: `STARLING_UPDATE_CHECK=false` in `.env` or the environmen
 | `No Google Cloud credentials configured.` | Neither `STARLING_GOOGLE_CREDENTIALS` nor `GOOGLE_APPLICATION_CREDENTIALS` is set. See [Set Up Google Cloud Credentials](#set-up-google-cloud-credentials). |
 | `Google Cloud credentials file not found: <path>` | The path is wrong. Check for a stray quote and remember `.env` values do not override a real environment variable of the same name. |
 | `Google Cloud credentials path is not a file` | The variable points at the folder rather than the `.json` key inside it. |
-| A `403` mentioning the API has not been used in the project or is disabled | The Text-to-Speech API is not enabled on that project, or billing is not enabled. Both are in the setup section. |
-| `Unknown voice name: X  Did you mean: …?` | A typo in `STARLING_VOICE_NAME` or `STARLING_VOICE_POOL`. Run `starling voices`. Nothing was billed — validation happens before synthesis. |
+| A `403` mentioning the API has not been used in the project or is disabled | The Text-to-Speech API or billing is not enabled on that project. Both are in the setup section. |
+| `Unknown voice name: X  Did you mean: …?` | A typo in `STARLING_VOICE_NAME` or `STARLING_VOICE_POOL`. Run `starling voices`. Nothing was billed. |
 | `Google's voice catalog came back empty` | `STARLING_LANGUAGE_CODE` is not a language Google serves. Try `en-US`. |
 | `STARLING_VOICE_MODE=… is not valid.` | Use `fixed` or `random`. |
-| `STARLING_VOICE_POOL is set but lists no voice names.` | Remove the variable to fall back to the default pool; an empty list is an error on purpose. |
+| `STARLING_VOICE_POOL is set but lists no voice names.` | Remove the variable to fall back to the default pool. |
 | `No text files found.` | The input directory is empty or is not the one you think. Check `STARLING_INPUT_DIR`, or pass `starling read --input-dir PATH`. |
 | `Starling's capture UI needs tkinter, which is not installed…` | The interpreter has no tkinter. `read`, `voices` and `usage` still work. |
 | `Starling's capture UI needs a graphical display` | Running headless or over SSH without a display. |
@@ -564,7 +521,7 @@ To turn the check off: `STARLING_UPDATE_CHECK=false` in `.env` or the environmen
 | A reader opened in a new Terminal.app window ignores a setting you `export`ed | That window runs your login shell, not the shell that started `capture`. Put the setting in `.env` or your shell profile. |
 | `starling` not found after installing | uv's tool directory is not on `PATH`. Run `uv tool update-shell`, then open a new shell. |
 | An unexpected error, with a pointer to the error log | Full traceback is in `<STARLING_HOME>/logs/errors.log`. Include it in a bug report. |
-| A surprise Google Cloud bill | See [Staying on the Free Tier](#staying-on-the-free-tier) — disable the API, then check `starling usage` and the usage log for the batch that did it. |
+| A surprise Google Cloud bill | See [If a charge does appear](#if-a-charge-does-appear). |
 
 ---
 
@@ -579,14 +536,7 @@ git config core.hooksPath .githooks
 uv run starling --version
 ```
 
-Prerequisites: Python ≥ 3.12, uv. `starling capture` additionally needs tkinter and a display.
-
-```
-uv run pytest -q       # tests
-uv run ruff check      # lint, must be clean
-```
-
-Tests never touch the network or real credentials, and the update check is disabled automatically in a source checkout. See [docs/RELEASING.md](docs/RELEASING.md) for cutting a release, [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow, and [GLOSSARY.md](GLOSSARY.md) for project vocabulary.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the checks a change must pass, [docs/RELEASING.md](docs/RELEASING.md) covers cutting a release, and [GLOSSARY.md](GLOSSARY.md) defines project vocabulary. Tests never touch the network or real credentials.
 
 ---
 

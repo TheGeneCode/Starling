@@ -17,13 +17,8 @@ root: `.\scripts\release.ps1 -Version X.Y.Z`.
 
 ## Checklist
 
-1. **Green on `main`.**
-
-   ```
-   uv sync --group dev --locked
-   uv run pytest -q
-   uv run ruff check
-   ```
+1. **Green on `main`.** `uv sync --group dev --locked`, then the
+   [checks in CONTRIBUTING.md](../CONTRIBUTING.md#checks).
 
 2. **Update `CHANGELOG.md`.** Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
    add a fresh empty `## [Unreleased]` above it, and update the two link definitions at
@@ -84,30 +79,6 @@ from the Release assets. A tag that exists is installable even if its Release jo
   Settings → Rules → Rulesets → **Immutable release tags** → Enforcement **Disabled**;
   `git push --delete origin vX.Y.Z`; set Enforcement back to **Active** straight away; fix;
   re-tag.
-
-## Shared ancestry with MeadowLark: start from this copy
-
-The release tooling began as copies of MeadowLark's and has diverged. **Starling's copy is
-the more developed one; when fixing a release-process bug, start here and port the fix
-across, not the other way.** As of 2026-09-24:
-
-- `scripts/release.ps1` — Starling's adds a `main`-branch and clean-tree guard, runs the
-  checks, rewrites `CHANGELOG.md` (heading and link definitions, with duplicate-section
-  guards), and runs `uv lock`. MeadowLark's only stamps the version, commits with
-  `git add .`, tags, and pushes.
-- `.github/workflows/release.yml` — as of 2026-11-08 both share one shape: a callable-CI gate
-  (`needs: ci`), SHA-pinned actions, no uv cache in the publishing job,
-  `persist-credentials: false`, a SHA256 checksum, a provenance attestation, and notes the job
-  writes itself. They still differ in what they build: MeadowLark's builds a PyInstaller exe and
-  an Inno Setup installer on Windows; Starling's builds a `py3-none-any` wheel on Linux, with
-  notes taken from `CHANGELOG.md`.
-- `scripts/make_icon.py` — Starling writes the `.ico` into the package
-  (`src/starling/resources/`) so it ships in the wheel; MeadowLark writes it beside the
-  source PNG.
-- `scripts/make_social_preview.py` — same script with different palette and text. Starling's
-  adds the font-fallback chain and a wider comment on the aspect-ratio reasoning.
-
-Until a shared copy exists, check a fix to any of these files against the other repo's copy.
 
 ## Monthly maintenance check
 

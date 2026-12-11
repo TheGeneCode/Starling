@@ -24,7 +24,7 @@ development install and in an installed wheel.
   edge detail disappears.
 - **Contrast:** must stay legible on both light and dark Windows title bars.
 
-## changing the icon
+## Changing the icon
 
 1. Overwrite `resources/icons/starling.png`.
 2. Run `uv run python scripts/make_icon.py`.

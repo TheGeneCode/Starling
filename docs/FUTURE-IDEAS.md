@@ -9,22 +9,14 @@ belong in `docs/BACKLOG.md`.
 
 Item numbers are permanent IDs. Do not renumber when an item ships or is dropped.
 
-1. **Per voice family tracking and displaying** Record which voice families are used and display percentage of each, since each family have their own free caps.
-Re-check pricing and caps from Google on a regular cadence and adjust accordingly
-Allow features for the user to easily adjust usage of families as needed, e.g. priority and fallback, self imposed caps
-
-2. **Usage percentage aware of multiple voice pools.** The `%` shown today assumes one free
-   tier; make it smart enough to handle a different pool per voice family (subsumed by item 1
-   if that lands first). *(Moved 2026-09-18 from `dev/TTS/plans/TODO.txt`.)*
-
-3. **README section on never being charged.** Highlight how to set a hard cap: a virtual
-   credit card with a $0 limit, a Google Cloud budget alert at $0.01, and whatever else checks
-   out. Pricing statements must follow the CLAUDE.md rule (check the pricing page, record the
-   date). *(Moved 2026-09-18 from `dev/TTS/plans/TODO.txt`.)*
+1. **Per-voice-family usage tracking.** Record which voice families each article used and show
+   usage per family, since each SKU has its own free tier. The printed percentage then stops
+   assuming a single 1,000,000-character allowance (this absorbs the old item 2). Possible
+   follow-ups: user-set caps per family, and a preferred family with a fallback.
 
 4. **Output file naming and a launcher shortcut.** Two small usability asks recorded without
    detail: "change local file name?" and "make shortcut?". Decide what each means before
-   planning. *(Moved 2026-09-18 from `dev/TTS/plans/TODO.txt`.)*
+   planning.
 
 5. **Full macOS and Linux support.** Code gaps closed (clipboard hint, same-terminal reader, new
    terminal when there is none, macOS + Xvfb CI). Remaining: try `capture` on real macOS and
@@ -42,3 +34,9 @@ Allow features for the user to easily adjust usage of families as needed, e.g. p
    5. GNOME on Wayland with only `wl-clipboard`: watch for flicker or focus stealing while
       the window polls `wl-paste` 10×/s.
    6. macOS and Linux: the Starling icon shows on the capture window (Dock or taskbar).
+
+## Dropped or shipped
+
+- 2 — merged into 1.
+- 3 — README section on never being charged: shipped in 0.2.0 as
+  [Staying on the Free Tier](../README.md#staying-on-the-free-tier).

@@ -43,8 +43,9 @@ and [What It Costs](README.md#what-it-costs) in the README lists the current, da
    history afterwards is housekeeping, not remediation.
 5. **Consider deleting the whole service account** and creating a fresh one, if you are
    not certain which keys existed on it.
-6. **Set a budget alert** on the project — **Billing → Budgets & alerts** — so unexpected
-   spend is noticed within a day rather than at the end of the month.
+6. **Set a budget alert** on the project so unexpected spend is noticed within a day rather
+   than at the end of the month — steps in the README's
+   [Staying on the Free Tier](README.md#3-set-a-budget-alert-so-you-hear-about-it-fast).
 
 GitHub's secret scanning detects Google service-account keys in public repositories and
 notifies Google, which may disable the key automatically. **Do not rely on that** — it is

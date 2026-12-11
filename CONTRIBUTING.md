@@ -6,11 +6,23 @@ Thanks for considering a contribution.
 
 See [Developer Setup](README.md#developer-setup) in the README for cloning, installing dependencies, and running from source.
 
+## Checks
+
+CI runs these on every push; run them before opening a PR:
+
+```
+uv run pytest -q
+uv run ruff check
+uv run ruff format --check
+uv run basedpyright
+```
+
+`ruff check` must report zero findings. `basedpyright` must report nothing beyond `.basedpyright/baseline.json`.
+
 ## Before Opening a PR
 
-- Follow the coding standards in [`.claude/CLAUDE.md`](.claude/CLAUDE.md) — Ruff/PEP 8, double quotes, type hints on all functions, `from __future__ import annotations`, no unused imports.
-- Run `uv run ruff check` with zero findings and `uv run pytest -q`.
-- Add or update tests for any behaviour change.
+- Follow the coding standards in [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
+- Add or update tests for any behaviour change, and add a `CHANGELOG.md` entry under `## [Unreleased]` for anything a user would notice.
 - Keep PRs to one feature or fix.
 - **Never include a service-account key, a `.env`, or real usage-log lines** in a PR, an issue, or a screenshot.
 - **Any change to a `STARLING_` variable must update `.env.example` and the README's Configuration Reference table together**, and any pricing claim must be checked against Google's live pricing page with the check date recorded.

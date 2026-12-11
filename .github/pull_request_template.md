@@ -4,8 +4,7 @@
 
 ## Checklist
 
-- [ ] `uv run pytest -q` passes
-- [ ] `uv run ruff check` and `uv run ruff format --check` are clean
+- [ ] `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check` and `uv run basedpyright` are clean
 - [ ] Tests added or updated for behaviour changes
 - [ ] `CHANGELOG.md` has an entry under `## [Unreleased]` for a user-visible change
 - [ ] A changed `STARLING_` variable is updated in both `.env.example` and the README's Configuration Reference table

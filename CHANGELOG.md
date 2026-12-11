@@ -14,11 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI runs on macOS, and runs the capture-window tests on Linux under a virtual display.
 - The capture window has the Starling icon on macOS and Linux, not only on Windows.
 
+### Changed
+
+- The README is reorganized so setup leads straight to a Quick Start, with costs and the
+  free-tier safeguards after the usage sections and repeated explanations removed. Pricing
+  re-checked against Google's pricing page on 10 December 2026; no figures changed.
+- New README section **macOS and Linux**: what has and has not been tested there, the
+  Homebrew tkinter fix, verifying a download with `shasum`, and how `capture` finds a
+  terminal for the reader.
+
 ### Fixed
 
 - On macOS and Linux the reader now runs in the terminal `capture` was started from, and
-  `capture` waits for it, so the `--confirm` and overwrite prompts work. Ctrl-C lets the reader finish exiting;
-  a second Ctrl-C stops it at once.
+  `capture` waits for it, so the `--confirm` and overwrite prompts work. Ctrl-C lets the reader
+  finish exiting; a second Ctrl-C stops it at once.
 - A missing Linux clipboard tool gives an install hint instead of a traceback.
 
 ## [0.3.0] - 2026-12-08

@@ -1,7 +1,7 @@
 # Backlog — known defects
 
 Things that are **wrong**, not things that are missing. New capability lives in
-`docs/FUTURE-IDEAS.md`; engineering debt/leverage in `docs/ENGINEERING-IMPROVEMENTS.md`.
+`docs/FUTURE-IDEAS.md`.
 
 Ordered by severity, and severity here means *what it costs a read-aloud run or a release*, not
 what it costs to fix. Every entry names the mechanism and the file, so the fix does not start
@@ -12,9 +12,6 @@ with a re-diagnosis.
 **Next issue number: 22.**
 
 Issue numbers are permanent IDs. Do not reuse a number when an issue is closed or removed.
-
-Items 1-8 were filed 2026-09-18 by a cross-project tooling audit (tree at "fix: correct
-formatting issues in CHANGELOG.md", 2026-09-03, plus uncommitted `.claude/` changes).
 
 ## Open
 
