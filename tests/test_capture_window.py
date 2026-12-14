@@ -21,7 +21,8 @@ import pyperclip
 import pytest
 
 import starling.capture
-from starling.capture import CaptureWindow, refine_text
+from starling.capture import CaptureWindow
+from starling.capture_session import QueuedArticle, QueueSummary, refine_text
 from starling.launch import LaunchOutcome, LaunchResult, launch_reader
 
 if TYPE_CHECKING:
@@ -32,18 +33,21 @@ if TYPE_CHECKING:
 tk = pytest.importorskip("tkinter")
 
 
-def _clipboard_sequence(*values: str) -> Callable[[], str]:
-    """Return a clipboard_read stub that yields each value once, then repeats the last."""
-    it = iter(values)
-    last = values[-1] if values else ""
+def _stub_summary(monkeypatch: pytest.MonkeyPatch, *, articles: int = 1) -> list[StarlingConfig]:
+    """Replace summarize_queue so a window test never imports the reader; log each call."""
+    calls: list[StarlingConfig] = []
 
-    def _read() -> str:
-        nonlocal last
-        with contextlib.suppress(StopIteration):
-            last = next(it)
-        return last
+    def _summarize(config: StarlingConfig) -> QueueSummary:
+        calls.append(config)
+        return QueueSummary(
+            articles=tuple(QueuedArticle(f"a{i}", 100) for i in range(articles)),
+            month="2026-12",
+            month_chars=0,
+            allowance=1_000_000,
+        )
 
-    return _read
+    monkeypatch.setattr(starling.capture, "summarize_queue", _summarize)
+    return calls
 
 
 # ---------------------------------------------------------------------------
@@ -51,14 +55,15 @@ def _clipboard_sequence(*values: str) -> Callable[[], str]:
 # ---------------------------------------------------------------------------
 
 
-def test_capture_window_construction_builds_two_entries(
+def test_capture_window_construction_builds_status_and_queue(
     tk_root: tk.Tk, tmp_config: StarlingConfig
 ) -> None:
-    """Test that construction builds two disabled Entry widgets under the given title."""
+    """Test that construction builds the status line, queue list and a disabled Discard."""
     window = CaptureWindow(tmp_config, root=tk_root, clipboard_read=lambda: "")
 
-    assert isinstance(window.entry1, tk.Entry)
-    assert isinstance(window.entry2, tk.Entry)
+    assert window.status_var.get().startswith("Watching the clipboard")
+    assert isinstance(window.queue_list, tk.Listbox)
+    assert str(window.discard_button.cget("state")) == "disabled"
     assert tk_root.title() == "Starling Capture"
 
 
@@ -67,30 +72,95 @@ def test_capture_window_construction_builds_two_entries(
 # ---------------------------------------------------------------------------
 
 
-def test_poll_once_fills_first_slot(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
-    """Test that the first new clipboard text fills slot 1 and writes nothing."""
+def test_poll_once_holds_first_copy(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
+    """Test that the first new clipboard text is held pending and writes nothing."""
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", "First article body"),
+        clipboard_read=clipboard_sequence("", "First article body"),
     )
 
     result = window.poll_clipboard_once()
 
     assert result is None
-    assert window.first_text == "First article body"
-    assert window.second_text == ""
+    assert window.session.pending == "First article body"
     assert list(tmp_config.input_dir.iterdir()) == []
 
 
-def test_poll_twice_writes_the_pair(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
-    """Test that the second poll, once both slots are full, writes body-under-title."""
+def test_poll_once_shows_pending_status(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
+    """Test that a held first copy shows in the status line and enables Discard."""
+    window = CaptureWindow(tmp_config, root=tk_root, clipboard_read=clipboard_sequence("", "Body"))
+
+    window.poll_clipboard_once()
+
+    assert window.status_var.get().startswith("Got 1 of 2")
+    assert str(window.discard_button.cget("state")) == "normal"
+
+
+def test_pair_refreshes_queue(
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
+) -> None:
+    """Test that completing a pair re-measures the queue and shows the result."""
+    calls = _stub_summary(monkeypatch)
+    window = CaptureWindow(
+        tmp_config,
+        root=tk_root,
+        clipboard_read=clipboard_sequence("", "A long article body here.", "Title"),
+    )
+
+    window.poll_clipboard_once()
+    window.poll_clipboard_once()
+
+    assert window.queue_list.size() == 1
+    assert len(calls) == 1
+    assert window.status_var.get().startswith("Saved Title.txt")
+
+
+def test_discard_button_clears_pending(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
+    """Test that discard_pending drops the held copy and disables the button."""
+    window = CaptureWindow(tmp_config, root=tk_root, clipboard_read=clipboard_sequence("", "Body"))
+    window.poll_clipboard_once()
+
+    window.discard_pending()
+
+    assert window.session.pending == ""
+    assert str(window.discard_button.cget("state")) == "disabled"
+    assert window.status_var.get().startswith("Discarded")
+
+
+def test_show_summary_renders_warning(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
+    """Test that a summary's warning reaches its label."""
+    window = CaptureWindow(tmp_config, root=tk_root, clipboard_read=lambda: "")
+
+    window.show_summary(QueueSummary((), "2026-12", 0, 1_000_000, warning="w"))
+
+    assert window.warning_var.get() == "w"
+    assert window.totals_var.get() == "Nothing queued."
+
+
+def test_poll_twice_writes_the_pair(
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
+) -> None:
+    """Test that the second poll completes the pair and writes body-under-title."""
+    _stub_summary(monkeypatch)
     body = "This is a long article body with plenty of characters in it."
     title = "Short Title"
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", body, title),
+        clipboard_read=clipboard_sequence("", body, title),
     )
 
     window.poll_clipboard_once()
@@ -99,20 +169,23 @@ def test_poll_twice_writes_the_pair(tk_root: tk.Tk, tmp_config: StarlingConfig) 
     expected_path = tmp_config.input_dir / f"{title}.txt"
     assert result == expected_path
     assert expected_path.read_text(encoding="utf-8") == body
-    assert window.first_text == ""
-    assert window.second_text == ""
+    assert window.session.pending == ""
 
 
 def test_poll_uses_shorter_text_as_filename_regardless_of_order(
-    tk_root: tk.Tk, tmp_config: StarlingConfig
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
 ) -> None:
     """Test that the shorter text is always the filename, even copied first."""
+    _stub_summary(monkeypatch)
     short_text = "Short Title"
     long_text = "This is a much longer article body than the title text."
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", short_text, long_text),
+        clipboard_read=clipboard_sequence("", short_text, long_text),
     )
 
     window.poll_clipboard_once()
@@ -123,14 +196,20 @@ def test_poll_uses_shorter_text_as_filename_regardless_of_order(
     assert expected_path.read_text(encoding="utf-8") == long_text
 
 
-def test_poll_sanitizes_the_filename(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
+def test_poll_sanitizes_the_filename(
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
+) -> None:
     """Test that Windows-reserved characters are stripped from the derived filename."""
+    _stub_summary(monkeypatch)
     short_text = 'a:b?c"d/e'
     long_text = "This is the long article body that becomes the file contents."
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", long_text, short_text),
+        clipboard_read=clipboard_sequence("", long_text, short_text),
     )
 
     window.poll_clipboard_once()
@@ -139,93 +218,92 @@ def test_poll_sanitizes_the_filename(tk_root: tk.Tk, tmp_config: StarlingConfig)
     assert result == tmp_config.input_dir / "abcde.txt"
 
 
-def test_poll_ignores_unchanged_clipboard(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
-    """Test that an unchanged clipboard value does not fill the second slot."""
+def test_poll_ignores_unchanged_clipboard(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
+    """Test that an unchanged clipboard value does not complete the pair."""
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", "Same text", "Same text"),
+        clipboard_read=clipboard_sequence("", "Same text", "Same text"),
     )
 
     window.poll_clipboard_once()
     result = window.poll_clipboard_once()
 
     assert result is None
-    assert window.second_text == ""
+    assert window.session.pending == "Same text"
 
 
-def test_poll_ignores_empty_clipboard(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
+def test_poll_ignores_empty_clipboard(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
     """Test that an empty clipboard is a true no-op: previous_clipboard is untouched."""
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("seed value", ""),
+        clipboard_read=clipboard_sequence("seed value", ""),
     )
 
     result = window.poll_clipboard_once()
 
     assert result is None
-    assert window.previous_clipboard == "seed value"
-    assert window.first_text == ""
-    assert window.second_text == ""
+    assert window.session.previous_clipboard == "seed value"
+    assert window.session.pending == ""
 
 
-def test_poll_applies_refine_text(tk_root: tk.Tk, tmp_config: StarlingConfig) -> None:
-    """Test that poll_clipboard_once stores refine_text's output, not the raw clipboard."""
+def test_poll_applies_refine_text(
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
+) -> None:
+    """Test that poll_clipboard_once holds refine_text's output, not the raw clipboard."""
     raw = "Body [1] with $1,300 million.\nRelated: junk"
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", raw),
+        clipboard_read=clipboard_sequence("", raw),
     )
 
     window.poll_clipboard_once()
 
-    assert window.first_text == refine_text(raw)
+    assert window.session.pending == refine_text(raw)
 
 
 def test_poll_clipboard_text_that_refines_to_empty_string_never_fills_slot(
-    tk_root: tk.Tk, tmp_config: StarlingConfig
+    tk_root: tk.Tk, tmp_config: StarlingConfig, clipboard_sequence: Callable[..., Callable[[], str]]
 ) -> None:
-    """
-    Document a boundary defect: a paste that refine_text reduces to "" is silently lost.
-
-    ``poll_clipboard_once`` guards on the *raw* clipboard text ("if not text or text ==
-    previous_clipboard"), but stores ``refine_text(text)`` into ``self.first_text``. A raw
-    paste consisting only of a footnote marker like "[1]" refines down to "". Since "" is
-    falsy, ``self.first_text`` still reads as "not filled" on the next poll -- the state
-    machine can never advance past slot 1 for such input, even though a genuinely new,
-    non-empty clipboard value was consumed and previous_clipboard was updated.
-    """
+    """Test that a paste refine_text reduces to "" is consumed but never held pending."""
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", "[1]", "[2]"),
+        clipboard_read=clipboard_sequence("", "[1]", "[2]"),
     )
     assert refine_text("[1]") == ""
     assert refine_text("[2]") == ""
 
     result_one = window.poll_clipboard_once()
     assert result_one is None
-    assert window.first_text == ""
-    assert window.previous_clipboard == "[1]"
+    assert window.session.pending == ""
+    assert window.session.previous_clipboard == "[1]"
 
     result_two = window.poll_clipboard_once()
     assert result_two is None
-    assert window.first_text == ""
-    assert window.second_text == ""
-    assert window.previous_clipboard == "[2]"
+    assert window.session.pending == ""
+    assert window.session.previous_clipboard == "[2]"
 
 
 def test_poll_crlf_clipboard_pair_lands_on_disk_without_carriage_returns(
-    tk_root: tk.Tk, tmp_config: StarlingConfig
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
 ) -> None:
     """Test that CRLF clipboard text is saved with bare LF and keeps its lines."""
+    _stub_summary(monkeypatch)
     raw_body = "Line one.\r\nLine two.\r\nLine three.\r\nFor more\r\nignored tail\r\n"
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", raw_body, "Short Title"),
+        clipboard_read=clipboard_sequence("", raw_body, "Short Title"),
     )
 
     window.poll_clipboard_once()
@@ -237,20 +315,31 @@ def test_poll_crlf_clipboard_pair_lands_on_disk_without_carriage_returns(
     assert data.decode("utf-8").splitlines() == ["Line one.", "Line two.", "Line three."]
 
 
-def test_save_pair_propagates_oserror_when_output_dir_missing(
-    tk_root: tk.Tk, tmp_config: StarlingConfig
+def test_poll_reports_failed_save_and_keeps_polling(
+    monkeypatch: pytest.MonkeyPatch,
+    tk_root: tk.Tk,
+    tmp_config: StarlingConfig,
+    clipboard_sequence: Callable[..., Callable[[], str]],
 ) -> None:
-    """Test that a missing output directory at save time raises rather than being swallowed."""
+    """Test that a failed save is shown in the status line and the next pair still saves."""
+    _stub_summary(monkeypatch)
     window = CaptureWindow(
         tmp_config,
         root=tk_root,
-        clipboard_read=_clipboard_sequence("", "First body text here.", "Second title"),
+        clipboard_read=clipboard_sequence(
+            "", "First body text here.", "Second title", "Another long body text.", "Third"
+        ),
     )
     window.poll_clipboard_once()
     shutil.rmtree(tmp_config.input_dir)
 
-    with pytest.raises(FileNotFoundError):
-        window.poll_clipboard_once()
+    assert window.poll_clipboard_once() is None
+    assert window.status_var.get().startswith("Could not save")
+
+    tmp_config.input_dir.mkdir()
+    window.poll_clipboard_once()
+    result = window.poll_clipboard_once()
+    assert result == tmp_config.input_dir / "Third.txt"
 
 
 # ---------------------------------------------------------------------------
@@ -304,7 +393,21 @@ def test_run_schedules_on_ready_after_the_window_is_up(
     if with_on_ready:
         assert on_ready_entries == [(starling.capture.ON_READY_DELAY_MS, window.on_ready)]
     else:
-        assert [f for _ms, f in scheduled] == [window.check_clipboard]
+        assert [f for _ms, f in scheduled] == [window.refresh_queue, window.check_clipboard]
+
+
+def test_run_schedules_first_queue_refresh(
+    monkeypatch: pytest.MonkeyPatch, tk_root: tk.Tk, tmp_config: StarlingConfig
+) -> None:
+    """Test that run() defers the queue measurement until after the first paint."""
+    window = CaptureWindow(tmp_config, root=tk_root, clipboard_read=lambda: "")
+    scheduled: list[tuple[int, object]] = []
+    monkeypatch.setattr(tk_root, "after", lambda ms, func: scheduled.append((ms, func)))
+    monkeypatch.setattr(tk_root, "mainloop", lambda: None)
+
+    window.run()
+
+    assert (starling.capture.FIRST_REFRESH_DELAY_MS, window.refresh_queue) in scheduled
 
 
 # ---------------------------------------------------------------------------

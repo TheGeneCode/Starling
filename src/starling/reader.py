@@ -89,6 +89,10 @@ PAUSE_PROMPT: Final = "Press Enter to close this window."
 # Cap errors.log so old tracebacks age out instead of burying recent ones; ~2 MB on disk.
 ERROR_LOG_MAX_BYTES: Final = 1024 * 1024
 ERROR_LOG_BACKUPS: Final = 1
+# The percentage `usage`, `read` and `capture` print assumes this monthly allowance -- right
+# for the default Chirp 3: HD voices (README "What It Costs", checked 10 December 2026).
+# FUTURE-IDEAS item 1 replaces it with a per-family allowance.
+FREE_TIER_CHARACTERS: Final = 1_000_000
 
 OPEN_QUOTE: Final = "“"
 CLOSE_QUOTE: Final = "”"
@@ -321,7 +325,7 @@ def format_monthly_total(monthly: dict) -> str:
     """
     return (
         f"[{monthly['current_month']}] Total characters logged this month: "
-        f"{monthly['total_chars']:,} | {monthly['total_chars'] / 1000000:.0%}"
+        f"{monthly['total_chars']:,} | {monthly['total_chars'] / FREE_TIER_CHARACTERS:.0%}"
     )
 
 

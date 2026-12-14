@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import os
@@ -100,6 +101,26 @@ def tk_root() -> Iterator[object]:
         yield root
     finally:
         root.destroy()
+
+
+@pytest.fixture
+def clipboard_sequence() -> Callable[..., Callable[[], str]]:
+    """Return a factory for clipboard_read stubs that yield each value once, then the last."""
+
+    def _factory(*values: str) -> Callable[[], str]:
+        """Return a clipboard_read stub that yields each value once, then repeats the last."""
+        it = iter(values)
+        last = values[-1] if values else ""
+
+        def _read() -> str:
+            nonlocal last
+            with contextlib.suppress(StopIteration):
+                last = next(it)
+            return last
+
+        return _read
+
+    return _factory
 
 
 @pytest.fixture

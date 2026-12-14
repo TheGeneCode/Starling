@@ -1,11 +1,11 @@
 """
-The clipboard-capture window: watch the clipboard, refine what is copied, save articles.
+The clipboard-capture window: the Tk front end for `starling.capture_session`.
 
 Importing this module has no side effects. Construct CaptureWindow (or call run_capture)
 to build the Tk window; nothing is created, polled, or written until then. tkinter itself
 is optional at import time -- it ships with the OS/interpreter rather than pip, so a
 uv-managed interpreter (CI's ubuntu-latest runners, for one) may not have it. ``tk`` is
-None in that case; only the GUI entry points (run_capture, CaptureWindow, update_entry,
+None in that case; only the GUI entry points (run_capture, CaptureWindow,
 apply_window_icon) need it, and they fail with a clear message instead of at import time.
 Once the window has closed, `starling.launch` starts the reader.
 """
@@ -13,13 +13,23 @@ Once the window has closed, `starling.launch` starts the reader.
 from __future__ import annotations
 
 import contextlib
-import re
 import sys
 from importlib.resources import as_file, files
 from typing import TYPE_CHECKING, Final
 
 import pyperclip
 
+from starling.capture_session import (
+    CaptureSession,
+    QueueSummary,
+    StepKind,
+    describe_status,
+    queue_lines,
+    status_kind,
+    summarize_queue,
+    totals_line,
+    usage_line,
+)
 from starling.config import (
     ConfigError,
     StarlingConfig,
@@ -43,9 +53,20 @@ POLL_INTERVAL_MS: Final = 100
 # How long after entering the mainloop `on_ready` runs: long enough for the window to be
 # drawn, so startup work handed to it does not delay the first paint.
 ON_READY_DELAY_MS: Final = 1000
-WINDOW_GEOMETRY: Final = "500x90"
+# Late enough that the window paints before the reader import in `summarize_queue`, early
+# enough to feel immediate.
+FIRST_REFRESH_DELAY_MS: Final = 200
+WINDOW_GEOMETRY: Final = "480x340"
 WINDOW_TITLE: Final = "Starling Capture"
-ENTRY_MAX_LENGTH: Final = 92
+QUEUE_LIST_HEIGHT: Final = 8
+# "" means the theme's default foreground.
+STATUS_COLORS: Final[dict[StepKind | None, str]] = {
+    None: "",
+    StepKind.PENDING: "#a15c00",
+    StepKind.SAVED: "#2e7d32",
+    StepKind.FAILED: "#c62828",
+    StepKind.DISCARDED: "",
+}
 ICON_PACKAGE: Final = "starling"
 ICON_RESOURCE: Final = ("resources", "starling.ico")
 ICON_PHOTO_RESOURCE: Final = ("resources", "starling.png")
@@ -58,66 +79,6 @@ NO_TERMINAL_MESSAGE: Final = (
     "opened, so the reader did not start. Run `starling read` in a terminal to synthesize "
     "them."
 )
-
-
-def make_filename_ready(filename: str) -> str:
-    valid_chars = "-_.() abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    return re.sub(r"[^" + valid_chars + "]", "", filename)
-
-
-def refine_text(text: str) -> str:
-    # Windows clipboard text already ends lines with \r\n; text-mode write_text would turn
-    # each \n into \r\n again, saving \r\r\n.
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = re.sub(r"\[\d+\]", "", text)
-    discard_after_strings = ["Related:"]
-    discard_after_lines = ["For more", "THE LATEST NEWS"]
-    # Find the first occurrence of any discard string in the text
-    discard_index = min(
-        [text.find(s) for s in discard_after_strings],
-    )  # -1 if none found
-    if discard_index >= 0:
-        text = text[:discard_index]
-
-    # Search for whole lines that are not wanted and discard everything after
-    lines = text.splitlines(keepends=True)
-    text = ""
-    for line in lines:
-        if line.strip() in discard_after_lines:
-            break
-        text += line
-
-    return text
-
-
-def shorten_text(text: str, max_length: int = ENTRY_MAX_LENGTH) -> str:
-    """
-    Shorten text to a maximum length, adding ellipsis if truncated.
-
-    Args:
-        text: The text to shorten.
-        max_length: The maximum allowed length (default: 92).
-
-    Returns:
-        The shortened text with ellipsis if it exceeds the limit.
-    """
-    if len(text) <= max_length:
-        return text
-    return text[: max_length - 3] + "..."
-
-
-def update_entry(entry: tk.Entry, text: str) -> None:
-    """
-    Update the content of a disabled entry widget.
-
-    Args:
-        entry: The entry widget to update.
-        text: The text to insert into the entry.
-    """
-    entry.config(state="normal")
-    entry.delete(0, tk.END)
-    entry.insert(0, shorten_text(text))
-    entry.config(state="disabled")
 
 
 def apply_window_icon(root: tk.Tk, platform: str = sys.platform) -> None:
@@ -191,9 +152,9 @@ class CaptureWindow:
         self.on_ready = on_ready
         self.clipboard_read = clipboard_read
         # Seed from the clipboard at launch so its existing contents aren't captured.
-        self.previous_clipboard = clipboard_read()
-        self.first_text = ""
-        self.second_text = ""
+        # This runs before any widget is built: run_capture's PyperclipException handler
+        # relies on it.
+        self.session = CaptureSession(config.input_dir, seed=clipboard_read())
         self.root = tk.Tk() if root is None else root
         self._build_ui()
 
@@ -204,16 +165,74 @@ class CaptureWindow:
         self.root.attributes("-topmost", True)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
-        tk.Label(self.root, text="Variable 1:").pack(anchor="w")
-        self.entry1 = tk.Entry(self.root, state="disabled")
-        self.entry1.pack(anchor="w", fill=tk.X)
+        self.status_var = tk.StringVar(value=describe_status(self.session))
+        self.status_label = tk.Label(
+            self.root,
+            textvariable=self.status_var,
+            anchor="w",
+            justify="left",
+            wraplength=460,
+        )
+        self.status_label.pack(fill=tk.X, padx=8)
+        self._default_fg = str(self.status_label.cget("fg"))
 
-        tk.Label(self.root, text="Variable 2:").pack(anchor="w")
-        self.entry2 = tk.Entry(self.root, state="disabled")
-        self.entry2.pack(anchor="w", fill=tk.X)
+        self.discard_button = tk.Button(
+            self.root,
+            text="Discard first copy",
+            command=self.discard_pending,
+            state="disabled",
+        )
+        self.discard_button.pack(anchor="w", padx=8)
+
+        tk.Label(self.root, text="Queued for reading", anchor="w").pack(fill=tk.X, padx=8)
+        self.queue_list = tk.Listbox(
+            self.root,
+            height=QUEUE_LIST_HEIGHT,
+            font="TkFixedFont",
+            activestyle="none",
+        )
+        self.queue_list.pack(fill=tk.BOTH, expand=True, padx=8)
+
+        self.totals_var = tk.StringVar(value="Counting queued articles…")
+        self.usage_var = tk.StringVar(value="")
+        self.warning_var = tk.StringVar(value="")
+        for var in (self.totals_var, self.usage_var, self.warning_var):
+            tk.Label(
+                self.root,
+                textvariable=var,
+                anchor="w",
+                justify="left",
+                wraplength=460,
+            ).pack(fill=tk.X, padx=8)
+
+    def refresh_status(self) -> None:
+        """Show the session's current status line, colour and Discard button state."""
+        self.status_var.set(describe_status(self.session))
+        color = STATUS_COLORS[status_kind(self.session)]
+        self.status_label.config(fg=color or self._default_fg)
+        self.discard_button.config(state="normal" if self.session.pending else "disabled")
+
+    def refresh_queue(self) -> None:
+        """Re-measure the input directory and show the result."""
+        self.show_summary(summarize_queue(self.config))
+
+    def show_summary(self, summary: QueueSummary) -> None:
+        """Render a queue summary into the list and the totals, usage and warning labels."""
+        self.queue_list.delete(0, tk.END)
+        for line in queue_lines(summary):
+            self.queue_list.insert(tk.END, line)
+        self.totals_var.set(totals_line(summary))
+        self.usage_var.set(usage_line(summary))
+        self.warning_var.set(summary.warning)
+
+    def discard_pending(self) -> None:
+        """Drop a stray first copy and update the display."""
+        if self.session.discard_pending():
+            self.refresh_status()
 
     def run(self) -> None:
         """Start polling, schedule `on_ready`, and block until the window is closed."""
+        self.root.after(FIRST_REFRESH_DELAY_MS, self.refresh_queue)
         self.check_clipboard()
         if self.on_ready is not None:
             self.root.after(ON_READY_DELAY_MS, self.on_ready)
@@ -228,40 +247,18 @@ class CaptureWindow:
         """
         Consume one clipboard change. Returns the article file written, if a pair completed.
 
-        The first new clipboard text fills slot 1, the second fills slot 2. Once both are
-        filled the longer one is saved as the article body and the shorter one, made
-        filename-safe, becomes the filename; both slots are then cleared.
+        The first new clipboard text is held; the second completes the pair. The longer one
+        is saved as the article body and the shorter one, made filename-safe, becomes the
+        filename. A failed save is shown in the status line, not raised.
         """
-        text = self.clipboard_read()
-        if not text or text == self.previous_clipboard:
+        step = self.session.offer(self.clipboard_read())
+        if step.kind is StepKind.IGNORED:
             return None
-        self.previous_clipboard = text
-
-        text = refine_text(text)
-        if not self.first_text:
-            self.first_text = text
-            update_entry(self.entry1, text)
-        elif not self.second_text:
-            self.second_text = text
-            update_entry(self.entry2, text)
-
-        if self.first_text and self.second_text:
-            return self._save_pair()
+        self.refresh_status()
+        if step.kind is StepKind.SAVED:
+            self.refresh_queue()
+            return step.path
         return None
-
-    def _save_pair(self) -> Path:
-        long_text, short_text = (
-            (self.first_text, self.second_text)
-            if len(self.first_text) > len(self.second_text)
-            else (self.second_text, self.first_text)
-        )
-        output_path = self.output_dir / f"{make_filename_ready(short_text)}.txt"
-        output_path.write_text(long_text, encoding="utf-8")
-        self.first_text = ""
-        self.second_text = ""
-        update_entry(self.entry1, "")
-        update_entry(self.entry2, "")
-        return output_path
 
     def close(self) -> None:
         """

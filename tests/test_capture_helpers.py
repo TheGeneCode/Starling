@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from starling.capture import (
+from starling.capture_session import (
     make_filename_ready,
     refine_text,
     shorten_text,

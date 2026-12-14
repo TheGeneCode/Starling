@@ -193,8 +193,8 @@ starling usage              # this month's character total
 
 ### Capturing articles
 
-1. Run **`starling capture`**. A small always-on-top window opens and watches the clipboard.
-2. For each article, copy the **body text** and the **title**, in either order. Starling keeps the longer as the body and turns the shorter into a filename, saves `<title>.txt` into the input directory, and clears both slots for the next article.
+1. Run **`starling capture`**. A small always-on-top window opens and watches the clipboard. It lists every article already waiting in the input directory, with its character count and what this month's usage would be after reading them.
+2. For each article, copy the **body text** and the **title**, in either order. Starling keeps the longer as the body and turns the shorter into a filename, saves `<title>.txt` into the input directory, and starts a fresh pair for the next article. The window confirms each copy; **Discard first copy** drops a stray one.
 3. Close the window. Starling runs `starling read` for you: on Windows in a new console window; on macOS and Linux in the terminal you started `capture` from, or a new one if there is none ([details](#macos-and-linux)).
 
 Set `STARLING_CAPTURE_CONFIRM=true` to have that reader show the cost report and ask before synthesizing.

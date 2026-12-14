@@ -148,27 +148,37 @@ def test_capture_module_imports_without_tkinter() -> None:
 
 
 def test_capture_exposes_public_surface() -> None:
-    """Test that capture exposes CaptureWindow, run_capture, and the pure helpers."""
+    """Test that capture exposes the Tk front end: CaptureWindow and run_capture."""
     capture = starling.capture
+    for name in ["CaptureWindow", "run_capture"]:
+        assert hasattr(capture, name), f"Missing symbol: {name}"
+        assert callable(getattr(capture, name)), f"Not callable: {name}"
+
+
+def test_capture_session_exposes_public_surface() -> None:
+    """Test that capture_session exposes the session, the summary and the pure helpers."""
+    import starling.capture_session as session
+
     names = [
-        "CaptureWindow",
-        "run_capture",
-        "update_entry",
+        "CaptureSession",
+        "summarize_queue",
         "make_filename_ready",
         "refine_text",
         "shorten_text",
+        "describe_status",
     ]
     for name in names:
-        assert hasattr(capture, name), f"Missing symbol: {name}"
-        assert callable(getattr(capture, name)), f"Not callable: {name}"
+        assert hasattr(session, name), f"Missing symbol: {name}"
+        assert callable(getattr(session, name)), f"Not callable: {name}"
 
 
 def test_dropped_dependencies_are_not_imported(package_dir: Path) -> None:
     """Test that pandas is not imported (only comments allowed)."""
     reader_path = package_dir / "reader.py"
     capture_path = package_dir / "capture.py"
+    session_path = package_dir / "capture_session.py"
 
-    for module_file in [reader_path, capture_path]:
+    for module_file in [reader_path, capture_path, session_path]:
         source = module_file.read_text(encoding="utf-8")
         for line in source.splitlines():
             stripped = line.strip()

@@ -22,8 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New README section **macOS and Linux**: what has and has not been tested there, the
   Homebrew tkinter fix, verifying a download with `shasum`, and how `capture` finds a
   terminal for the reader.
+- The capture window now shows whether a copy registered and what it is waiting for, every
+  article queued in the input directory with its character count, and this month's usage
+  before and after reading the queue. A Discard button drops a stray first copy.
 
 ### Fixed
+
+- A capture save that fails (for example, the input directory was removed) is reported in
+  the window instead of silently stopping clipboard watching. A title with no filename-safe
+  characters is saved as `untitled.txt` instead of `.txt`.
 
 - Settings now live in one place, `~/.config/starling/.env` (`$XDG_CONFIG_HOME/starling/.env`
   if set), whatever directory you run Starling from. The README said a `.env` was read from
