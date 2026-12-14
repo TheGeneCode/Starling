@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15 support. CI now tests 3.12 and 3.15.
+
+### Changed
+
+- Updated `genekit` to 0.6.0, and `grpcio` to 1.86.1, the latter because the previously locked
+  version has no Python 3.15 wheel.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

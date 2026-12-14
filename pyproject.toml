@@ -28,6 +28,7 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Utilities",
 ]
@@ -44,7 +45,7 @@ dependencies = [
     # and are ignored for transitive and direct-URL requirements, so a plain
     # `Requires-Dist: genekit` in the wheel would be looked up on PyPI, where genekit
     # does not exist. The URL must live here to survive into published metadata.
-    "genekit @ git+https://github.com/TheGeneCode/genekit@py-v0.4.0#subdirectory=python",
+    "genekit @ git+https://github.com/TheGeneCode/genekit@py-v0.6.0#subdirectory=python",
 ]
 
 [project.urls]

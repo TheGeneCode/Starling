@@ -32,7 +32,7 @@ jobs:
         # GUI session, and costs nothing because the repository is public.
         os: [windows-latest, ubuntu-latest, macos-latest]
         # The requires-python floor and the newest version in `classifiers`.
-        python-version: ["3.12", "3.14"]
+        python-version: ["3.12", "3.15"]
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
