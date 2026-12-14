@@ -34,6 +34,9 @@ Item numbers are permanent IDs. Do not renumber when an item ships or is dropped
    5. GNOME on Wayland with only `wl-clipboard`: watch for flicker or focus stealing while
       the window polls `wl-paste` 10×/s.
    6. macOS and Linux: the Starling icon shows on the capture window (Dock or taskbar).
+   7. Terminal capture on macOS Terminal, GNOME Terminal and a Wayland session: bell and title
+      update on each copy, the status line stays on one line while resizing, Enter reads in
+      place.
 
 ## Dropped or shipped
 

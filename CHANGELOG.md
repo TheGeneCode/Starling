@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `starling capture` now runs in the terminal it was started from. It shows the queue,
+  character counts and usage, rings the bell and updates the console title on each copy, and
+  reads in the same terminal when you press Enter. The capture window is still available with
+  `--window`, and opens automatically when there is no terminal.
 - The README is reorganized so setup leads straight to a Quick Start, with costs and the
   free-tier safeguards after the usage sections and repeated explanations removed. Pricing
   re-checked against Google's pricing page on 10 December 2026; no figures changed.

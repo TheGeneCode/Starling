@@ -12,18 +12,21 @@ from starling import reader
 from starling.capture_session import (
     FILENAME_MAX_LENGTH,
     PREVIEW_MAX_LENGTH,
+    CaptureMode,
     CaptureSession,
     CaptureStep,
     QueuedArticle,
     QueueSummary,
     StepKind,
     article_stem,
+    choose_capture_mode,
     describe_status,
     preview,
     queue_lines,
     refine_text,
     status_kind,
     summarize_queue,
+    title_text,
     totals_line,
     usage_line,
 )
@@ -251,6 +254,33 @@ def test_describe_status_each_state(tmp_path: Path, state: str, expected: str) -
     text = describe_status(_session_in(state, tmp_path))
 
     assert text.startswith(expected) if state == "failed" else text == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("idle", "Starling capture — watching"),
+        ("pending", "Starling capture — 1/2 copied"),
+        ("saved", "Starling capture — saved"),
+        ("failed", "Starling capture — save failed"),
+        ("discarded", "Starling capture — watching"),
+    ],
+)
+def test_title_text_each_state(tmp_path: Path, state: str, expected: str) -> None:
+    assert title_text(_session_in(state, tmp_path)) == expected
+
+
+@pytest.mark.parametrize(
+    ("window", "interactive", "expected"),
+    [
+        (False, True, CaptureMode.TERMINAL),
+        (True, True, CaptureMode.WINDOW),
+        (False, False, CaptureMode.WINDOW),
+        (True, False, CaptureMode.WINDOW),
+    ],
+)
+def test_choose_capture_mode(*, window: bool, interactive: bool, expected: CaptureMode) -> None:
+    assert choose_capture_mode(window=window, interactive=interactive) is expected
 
 
 def test_offer_equal_length_pair_second_copy_is_body(tmp_config: StarlingConfig) -> None:

@@ -59,7 +59,7 @@ Starling narrates each article into one `.wav` file with Google Cloud's neural v
 - Python **3.12 or newer**.
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 - A **Google Cloud account with billing enabled** — required even to stay inside the free tier.
-- For `starling capture` only: **tkinter** and a graphical desktop, plus a clipboard tool on Linux. See [macOS and Linux](#macos-and-linux).
+- For `starling capture`: a clipboard tool on Linux; **tkinter** and a graphical desktop too, but only for `--window`. See [macOS and Linux](#macos-and-linux).
 
 `read`, `voices` and `usage` work on any platform.
 
@@ -97,7 +97,7 @@ If `starling` is not found after installing, run `uv tool update-shell` and open
 - **Linux:** install your distribution's Tk package for Python (e.g. `python3-tk` on Debian/Ubuntu) and a clipboard tool: `xclip` or `xsel` on X11, or `wl-clipboard` on Wayland.
 - **Verifying a download on macOS:** there is no `sha256sum`; run `shasum -a 256 starling-X.Y.Z-py3-none-any.whl` and compare the result with the wheel's line in `SHA256SUMS`.
 
-**When you close the capture window**
+**When you close the capture window** (`starling capture --window`; plain `starling capture` reads in its own terminal when you press Enter)
 
 - **Started from a terminal:** the reader runs in that same terminal and `capture` waits for it, so prompts work as normal. Started in the background (`starling capture &`), it gets a new window instead.
 - **Started without a terminal** (Finder, the Dock, a desktop launcher):
@@ -193,11 +193,13 @@ starling usage              # this month's character total
 
 ### Capturing articles
 
-1. Run **`starling capture`**. A small always-on-top window opens and watches the clipboard. It lists every article already waiting in the input directory, with its character count and what this month's usage would be after reading them.
-2. For each article, copy the **body text** and the **title**, in either order. Starling keeps the longer as the body and turns the shorter into a filename, saves `<title>.txt` into the input directory, and starts a fresh pair for the next article. The window confirms each copy; **Discard first copy** drops a stray one.
-3. Close the window. Starling runs `starling read` for you: on Windows in a new console window; on macOS and Linux in the terminal you started `capture` from, or a new one if there is none ([details](#macos-and-linux)).
+1. Run **`starling capture`** in a terminal. It lists every article already waiting in the input directory, with its character count and this month's usage, then watches the clipboard.
+2. For each article, copy the **body text** and the **title**, in either order. Starling keeps the longer as the body and turns the shorter into a filename, saves `<title>.txt` into the input directory, and starts a fresh pair for the next article. Each copy rings the terminal bell and shows in the window title; after the pair it prints the saved file, its character count and the new totals. Type `u` Enter to discard a stray first copy.
+3. Press **Enter** to read them now, in the same terminal. `q` Enter quits and leaves them queued; Ctrl-C stops without reading.
 
-Set `STARLING_CAPTURE_CONFIRM=true` to have that reader show the cost report and ask before synthesizing.
+Prefer a window? `starling capture --window` opens the always-on-top capture window, which shows the same information. It is used automatically when Starling has no terminal (a desktop shortcut on macOS/Linux). Closing it starts the reader: on Windows in a new console window; on macOS and Linux in the terminal you started `capture` from, or a new one if there is none ([details](#macos-and-linux)).
+
+Set `STARLING_CAPTURE_CONFIRM=true` to have the reader show the cost report and ask before synthesizing, in either mode.
 
 ### What the cleanup does
 
@@ -444,7 +446,7 @@ Bare `starling` (no subcommand) runs `starling read`.
 | Command | What it does |
 |---|---|
 | `starling read [--input-dir PATH] [-y\|--yes\|--overwrite] [--dry-run\|--confirm] [--pause-on-error]` | Synthesize every `.txt` in the input directory. |
-| `starling capture` | Open the clipboard-capture window that saves articles into the input directory. |
+| `starling capture [--window]` | Watch the clipboard and save articles into the input directory: in this terminal, or in a window with `--window`. |
 | `starling voices [LANGUAGE_CODE]` | List the Google voices available for a language (defaults to `STARLING_LANGUAGE_CODE`). |
 | `starling usage` | Print this month's character total from the usage log. |
 
@@ -453,7 +455,7 @@ Bare `starling` (no subcommand) runs `starling read`.
 - `-y`, `--yes`, `--overwrite` — overwrite an existing `.wav` without prompting.
 - `--dry-run` — report what would be synthesized and billed, without calling Google or needing credentials.
 - `--confirm` — print the dry-run report, then ask before synthesizing. Cannot be combined with `--dry-run`.
-- `--pause-on-error` — if any file failed, wait for Enter before exiting. `capture` passes this to the reader window it opens, so that window stays open when something went wrong.
+- `--pause-on-error` — if any file failed, wait for Enter before exiting. `capture --window` passes this to the reader window it opens, so that window stays open when something went wrong.
 
 `read` ends by listing every file that failed and why, and exits with status 1 if any did. `Ctrl-C` exits with status 130.
 

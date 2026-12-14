@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Final
 import pyperclip
 
 from starling.capture_session import (
+    CLIPBOARD_HELP,
     CaptureSession,
     QueueSummary,
     StepKind,
@@ -70,10 +71,6 @@ STATUS_COLORS: Final[dict[StepKind | None, str]] = {
 ICON_PACKAGE: Final = "starling"
 ICON_RESOURCE: Final = ("resources", "starling.ico")
 ICON_PHOTO_RESOURCE: Final = ("resources", "starling.png")
-CLIPBOARD_HELP: Final = (
-    "Error: could not read the clipboard. On Linux, install xclip or xsel (X11) or "
-    "wl-clipboard (Wayland) with your package manager, then run `starling capture` again."
-)
 NO_TERMINAL_MESSAGE: Final = (
     "Your articles are saved in the input directory, but no terminal window could be "
     "opened, so the reader did not start. Run `starling read` in a terminal to synthesize "

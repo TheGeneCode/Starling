@@ -22,7 +22,7 @@ examples:
   starling read --dry-run       report what would be billed, without calling Google
   starling read --confirm       preview the cost, then ask before synthesizing
   starling read --yes           overwrite existing .wav files without prompting
-  starling capture              open the clipboard-capture window
+  starling capture [--window]   watch the clipboard (in this terminal, or a window)
   starling voices en-GB         list the voices Google offers for a language
   starling usage                this month's character total
 """
@@ -66,7 +66,7 @@ class _VersionAction(argparse.Action):
 
 def _check_for_updates() -> None:
     # Imported lazily: --help and --version never reach this, and capture calls it only
-    # once its window is up.
+    # once its window is up, or once terminal capture ends.
     from starling.update_check import maybe_notify_update  # noqa: PLC0415
 
     maybe_notify_update()
@@ -88,8 +88,20 @@ def _handle_read(args: argparse.Namespace) -> int:
     )
 
 
+def _is_interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
 def _handle_capture(args: argparse.Namespace) -> int:
-    # Imported here so `starling read` never loads tkinter.
+    # Each front end is imported only when chosen: the terminal one must not load tkinter,
+    # and neither may load the Google stack before its first paint (backlog #9).
+    from starling.capture_session import CaptureMode, choose_capture_mode  # noqa: PLC0415
+
+    mode = choose_capture_mode(window=args.window, interactive=_is_interactive())
+    if mode is CaptureMode.TERMINAL:
+        from starling.capture_terminal import run_terminal_capture  # noqa: PLC0415
+
+        return run_terminal_capture(on_finish=_check_for_updates)
     from starling.capture import run_capture  # noqa: PLC0415
 
     return run_capture(on_ready=_check_for_updates)
@@ -178,7 +190,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     capture_parser = subparsers.add_parser(
         "capture",
-        help="Open the clipboard-capture window to save articles into the input directory.",
+        help="Watch the clipboard and save articles into the input directory.",
+    )
+    capture_parser.add_argument(
+        "--window",
+        action="store_true",
+        help=(
+            "Use the always-on-top capture window instead of this terminal. "
+            "Chosen automatically when there is no terminal."
+        ),
     )
     capture_parser.set_defaults(handler=_handle_capture, defer_update_check=True)
 

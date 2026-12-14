@@ -299,6 +299,7 @@ def test_main_bare_confirm_flag_dispatches_same_as_read_confirm(
 
 
 def test_main_capture_dispatches(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("starling.cli._is_interactive", lambda: False)
     recorder = _Recorder(return_value=7)
     monkeypatch.setattr("starling.capture.run_capture", recorder)
 
@@ -310,6 +311,7 @@ def test_main_capture_defers_update_check_to_on_ready(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Capture hands the update check to its window instead of running it before Tk starts."""
+    monkeypatch.setattr("starling.cli._is_interactive", lambda: False)
     update_recorder = _Recorder()
     monkeypatch.setattr(starling.update_check, "maybe_notify_update", update_recorder)
     capture_recorder = _Recorder()
@@ -321,6 +323,30 @@ def test_main_capture_defers_update_check_to_on_ready(
     on_ready = capture_recorder.calls[0][1]["on_ready"]
     on_ready()
     assert len(update_recorder.calls) == 1
+
+
+def test_main_capture_interactive_uses_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("starling.cli._is_interactive", lambda: True)
+    terminal_recorder = _Recorder(return_value=7)
+    window_recorder = _Recorder()
+    monkeypatch.setattr("starling.capture_terminal.run_terminal_capture", terminal_recorder)
+    monkeypatch.setattr("starling.capture.run_capture", window_recorder)
+
+    assert main(["capture"]) == 7
+    assert terminal_recorder.calls[0][1]["on_finish"] is starling.cli._check_for_updates
+    assert window_recorder.calls == []
+
+
+def test_main_capture_window_flag_forces_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("starling.cli._is_interactive", lambda: True)
+    terminal_recorder = _Recorder()
+    window_recorder = _Recorder(return_value=4)
+    monkeypatch.setattr("starling.capture_terminal.run_terminal_capture", terminal_recorder)
+    monkeypatch.setattr("starling.capture.run_capture", window_recorder)
+
+    assert main(["capture", "--window"]) == 4
+    assert terminal_recorder.calls == []
+    assert len(window_recorder.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -510,6 +536,23 @@ def test_capture_does_not_import_reader_or_version_metadata() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == ""
+
+
+def test_capture_terminal_import_is_light() -> None:
+    """The terminal front end loads neither tkinter nor the Google stack (subprocess)."""
+    code = (
+        "import sys, starling.capture_terminal\n"
+        "print('tkinter' in sys.modules, 'starling.reader' in sys.modules)\n"
+    )
+    result = subprocess.run(  # noqa: S603 - fixed argv built from literals above
+        [sys.executable, "-c", code],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "False False"
 
 
 def test_console_script_is_declared_in_pyproject() -> None:

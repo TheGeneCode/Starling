@@ -26,6 +26,21 @@ PREVIEW_MAX_LENGTH: Final = 60
 QUEUE_NAME_WIDTH: Final = 40
 FILENAME_MAX_LENGTH: Final = 120
 UNTITLED_STEM: Final = "untitled"
+CLIPBOARD_HELP: Final = (
+    "Error: could not read the clipboard. On Linux, install xclip or xsel (X11) or "
+    "wl-clipboard (Wayland) with your package manager, then run `starling capture` again."
+)
+TITLE_PREFIX: Final = "Starling capture"
+
+
+class CaptureMode(StrEnum):
+    TERMINAL = "terminal"
+    WINDOW = "window"
+
+
+def choose_capture_mode(*, window: bool, interactive: bool) -> CaptureMode:
+    """Pick the window when asked for, or when there is no terminal to draw in."""
+    return CaptureMode.WINDOW if window or not interactive else CaptureMode.TERMINAL
 
 
 def make_filename_ready(filename: str) -> str:
@@ -230,6 +245,19 @@ def status_kind(session: CaptureSession) -> StepKind | None:
     if session.pending:
         return StepKind.PENDING
     return session.last_step.kind if session.last_step is not None else None
+
+
+def title_text(session: CaptureSession) -> str:
+    """Console title: the state at a glance from the taskbar or tab."""
+    match status_kind(session):
+        case StepKind.PENDING:
+            return f"{TITLE_PREFIX} — 1/2 copied"
+        case StepKind.SAVED:
+            return f"{TITLE_PREFIX} — saved"
+        case StepKind.FAILED:
+            return f"{TITLE_PREFIX} — save failed"
+        case _:
+            return f"{TITLE_PREFIX} — watching"
 
 
 def describe_status(session: CaptureSession) -> str:

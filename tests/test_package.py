@@ -166,10 +166,21 @@ def test_capture_session_exposes_public_surface() -> None:
         "refine_text",
         "shorten_text",
         "describe_status",
+        "choose_capture_mode",
+        "title_text",
     ]
     for name in names:
         assert hasattr(session, name), f"Missing symbol: {name}"
         assert callable(getattr(session, name)), f"Not callable: {name}"
+
+
+def test_capture_terminal_exposes_public_surface() -> None:
+    """Test that capture_terminal exposes its entry point, class and stdin pump."""
+    import starling.capture_terminal as terminal
+
+    for name in ["run_terminal_capture", "TerminalCapture", "pump_lines"]:
+        assert hasattr(terminal, name), f"Missing symbol: {name}"
+        assert callable(getattr(terminal, name)), f"Not callable: {name}"
 
 
 def test_dropped_dependencies_are_not_imported(package_dir: Path) -> None:
