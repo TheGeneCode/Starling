@@ -635,3 +635,17 @@ def test_pyproject_declares_requests() -> None:
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     dependencies = data["project"]["dependencies"]
     assert any(dep.startswith("requests") for dep in dependencies)
+
+
+@pytest.mark.parametrize("missing", ["stdin", "stdout"])
+def test_main_capture_without_standard_streams_uses_window(
+    monkeypatch: pytest.MonkeyPatch,
+    missing: str,
+) -> None:
+    """Under pythonw.exe the streams are None; capture must still open its window."""
+    monkeypatch.setattr(f"sys.{missing}", None)
+    recorder = _Recorder(return_value=4)
+    monkeypatch.setattr("starling.capture.run_capture", recorder)
+
+    assert main(["capture"]) == 4
+    assert len(recorder.calls) == 1

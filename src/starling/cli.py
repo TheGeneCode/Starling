@@ -89,7 +89,8 @@ def _handle_read(args: argparse.Namespace) -> int:
 
 
 def _is_interactive() -> bool:
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    # pythonw.exe (a windowed shortcut) has no standard streams at all: they are None.
+    return all(stream is not None and stream.isatty() for stream in (sys.stdin, sys.stdout))
 
 
 def _handle_capture(args: argparse.Namespace) -> int:
