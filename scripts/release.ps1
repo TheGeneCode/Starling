@@ -14,6 +14,19 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# "Stop" does not cover native commands: a failing pytest or `git commit` only sets
+# $LASTEXITCODE and the script carries on to tag and push. $PSNativeCommandUseErrorActionPreference
+# would fix that on pwsh 7.4+ but does nothing on Windows PowerShell 5.1, so check explicitly.
+function Invoke-Native {
+    # @(...) keeps a lone argument an array; splatting a bare string passes it char by char.
+    $exe = $args[0]
+    $rest = @($args | Select-Object -Skip 1)
+    & $exe @rest
+    if ($LASTEXITCODE -ne 0) {
+        throw "'$($args -join ' ')' failed with exit code $LASTEXITCODE. Nothing after it ran."
+    }
+}
+
 if (-not $Version) {
     $Version = Read-Host "Version (e.g. 0.2.0)"
 }
@@ -77,7 +90,7 @@ if ($changelog | Where-Object { $_ -match "^\[$([regex]::Escape($Version))\]: " 
 # Dry-run summary
 Write-Host ""
 Write-Host "Release plan:" -ForegroundColor Cyan
-Write-Host "  uv sync --group dev --locked && uv run pytest -q && uv run ruff check"
+Write-Host "  uv sync --group dev --locked, then the CONTRIBUTING.md checks (pytest, ruff check, ruff format --check, basedpyright)"
 Write-Host "  CHANGELOG.md: [Unreleased] -> [$Version] - $Date (fresh empty [Unreleased] above)"
 Write-Host "  CHANGELOG.md: link definitions (previous release: v$prevVersion)"
 Write-Host "  uv version $Version && uv lock"
@@ -96,9 +109,11 @@ Write-Host ""
 
 # Green on main
 Write-Host "Syncing and running checks..." -ForegroundColor Cyan
-uv sync --group dev --locked
-uv run pytest -q
-uv run ruff check
+Invoke-Native uv sync --group dev --locked
+Invoke-Native uv run pytest -q
+Invoke-Native uv run ruff check
+Invoke-Native uv run ruff format --check
+Invoke-Native uv run basedpyright
 
 # Rewrite CHANGELOG.md: dated heading + fresh Unreleased section + updated link defs
 Write-Host "Updating CHANGELOG.md..." -ForegroundColor Cyan
@@ -117,20 +132,20 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
 # Stamp version
 Write-Host "Stamping version..." -ForegroundColor Cyan
-uv version $Version
-uv lock
+Invoke-Native uv version $Version
+Invoke-Native uv lock
 
 # Commit
 Write-Host "Committing..." -ForegroundColor Cyan
-git commit -am $Message
+Invoke-Native git commit -am $Message
 
 # Tag
 Write-Host "Tagging $Tag..." -ForegroundColor Cyan
-git tag -a $Tag -m $Tag
+Invoke-Native git tag -a $Tag -m $Tag
 
 # Push commits + tag together
 Write-Host "Pushing..." -ForegroundColor Cyan
-git push origin main --follow-tags
+Invoke-Native git push origin main --follow-tags
 
 Write-Host ""
 Write-Host "Released $Tag. CI will build the sdist/wheel and attach them to a GitHub Release." -ForegroundColor Green
