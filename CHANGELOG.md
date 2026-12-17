@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python 3.15 support. CI now tests 3.12 and 3.15.
+
+### Changed
+
+- Updated `genekit` to 0.6.0, and `grpcio` to 1.86.1, the latter because the previously locked
+  version has no Python 3.15 wheel.
+
+### Fixed
+
+- `starling capture` watches the clipboard from the moment it starts. Its queue summary
+  loaded the Google Text-to-Speech libraries, so for the first 1–2 seconds the terminal did
+  not see copies and the capture window froze.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

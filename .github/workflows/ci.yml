@@ -39,7 +39,7 @@ jobs:
         # GUI session, and costs nothing because the repository is public.
         os: [windows-latest, ubuntu-latest, macos-latest]
         # The requires-python floor and the newest version in `classifiers`.
-        python-version: ["3.12", "3.14"]
+        python-version: ["3.12", "3.15"]
         exclude:
           # macOS legs run only on schedule/workflow_dispatch, never on push, PR or release.
           # Hosted macOS capacity ran short from Nov 2026: legs queued for up to an hour or

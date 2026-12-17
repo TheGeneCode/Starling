@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import wave
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -144,6 +145,12 @@ def tmp_config(tmp_path: Path) -> StarlingConfig:
     )
     ensure_directories(config)
     return config
+
+
+@pytest.fixture
+def current_month() -> str:
+    """Return the current UTC month as "YYYY-MM", the key usage-log lines count under."""
+    return datetime.now(tz=UTC).strftime("%Y-%m")
 
 
 @pytest.fixture
