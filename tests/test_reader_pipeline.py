@@ -31,7 +31,7 @@ from google.api_core.exceptions import (
 from google.api_core.retry import Retry
 from google.auth.exceptions import DefaultCredentialsError
 
-from starling import reader
+from starling import billing, reader
 from starling.config import StarlingConfig, VoiceMode, ensure_directories
 from starling.pronunciations import PronunciationGuide
 
@@ -428,7 +428,7 @@ def test_process_file_number_conversion_error_is_caught_as_unexpected(
     def _raise(_text: str) -> str:
         raise ValueError("boom")
 
-    monkeypatch.setattr(reader, "convert_numbers_to_words", _raise)
+    monkeypatch.setattr(billing, "convert_numbers_to_words", _raise)
     filepath = tmp_config.input_dir / "article.txt"
     filepath.write_text("Hello world.", encoding="utf-8")
     logger = MagicMock()
@@ -694,92 +694,8 @@ def test_process_file_random_voice_mode_selects_from_pool(
 
 
 # ---------------------------------------------------------------------------
-# plan_dry_run / print_dry_run
+# print_dry_run
 # ---------------------------------------------------------------------------
-
-
-def test_plan_dry_run_empty_file_has_one_chunk_zero_chars(
-    tmp_config: StarlingConfig,
-) -> None:
-    """Test the zero-character boundary in plan_dry_run's measurement."""
-    filepath = tmp_config.input_dir / "empty.txt"
-    filepath.write_text("", encoding="utf-8")
-
-    entries = reader.plan_dry_run([filepath], tmp_config)
-
-    assert len(entries) == 1
-    assert entries[0].char_count == 0
-    assert entries[0].chunk_count == 1
-
-
-def test_plan_dry_run_skips_unreadable_file_but_continues_batch(
-    tmp_config: StarlingConfig,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Test that one unreadable file is skipped (printed, not raised) while the rest plan."""
-    bad = tmp_config.input_dir / "bad.txt"
-    bad.write_text("placeholder", encoding="utf-8")
-    good = tmp_config.input_dir / "good.txt"
-    good.write_text("Readable content.", encoding="utf-8")
-
-    original_read_text = type(bad).read_text
-
-    def _flaky_read_text(self: Path, *args: object, **kwargs: object) -> str:
-        if self.name == "bad.txt":
-            raise PermissionError("locked")
-        return original_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(type(bad), "read_text", _flaky_read_text)
-
-    entries = reader.plan_dry_run([bad, good], tmp_config)
-
-    assert [entry.path.name for entry in entries] == ["good.txt"]
-    assert "File error while processing" in capsys.readouterr().out
-
-
-def test_plan_dry_run_number_conversion_error_is_not_caught_as_per_file_error(
-    tmp_config: StarlingConfig,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """
-    Document an asymmetry: plan_dry_run's per-file guard only catches OSError.
-
-    process_file wraps convert_numbers_to_words in a broad ``except Exception`` so a
-    conversion failure there degrades to one skipped file with a printed message
-    (see test_process_file_number_conversion_error_is_caught_as_unexpected).
-    plan_dry_run's read loop only catches ``OSError`` around the same
-    ``convert_numbers_to_words(remove_citations(...))`` composition — a non-OSError
-    raised there is *not* a per-file error, it propagates out of plan_dry_run and
-    aborts the whole dry-run batch instead of being reported and skipped like every
-    other per-file failure mode. This test pins today's actual behavior (propagation)
-    so a future fix that closes this gap fails loudly here instead of silently.
-    """
-
-    def _raise(_text: str) -> str:
-        raise ValueError("boom")
-
-    monkeypatch.setattr(reader, "convert_numbers_to_words", _raise)
-    filepath = tmp_config.input_dir / "article.txt"
-    filepath.write_text("Hello world.", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="boom"):
-        reader.plan_dry_run([filepath], tmp_config)
-
-
-def test_plan_dry_run_char_count_reflects_number_conversion(
-    tmp_config: StarlingConfig,
-) -> None:
-    """Test that plan_dry_run's char_count is measured after number-to-words conversion."""
-    raw = "There are 1,234 reasons."
-    filepath = tmp_config.input_dir / "article.txt"
-    filepath.write_text(raw, encoding="utf-8")
-
-    entries = reader.plan_dry_run([filepath], tmp_config)
-
-    expected_text = reader.convert_numbers_to_words(reader.remove_citations(raw))
-    assert entries[0].char_count == len(expected_text)
-    assert entries[0].char_count != len(raw)
 
 
 def test_print_dry_run_empty_entries_reports_zero_totals(
@@ -799,7 +715,7 @@ def test_print_dry_run_overwrite_note_depends_on_assume_yes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test that the existing-output note's wording flips on assume_yes, not just its presence."""
-    entry = reader.DryRunEntry(
+    entry = billing.DryRunEntry(
         path=tmp_config.input_dir / "a.txt",
         output_path=tmp_config.output_dir / "a.wav",
         char_count=10,
@@ -821,14 +737,14 @@ def test_print_dry_run_chunk_count_pluralization(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test the singular/plural boundary at chunk_count == 1 vs > 1."""
-    single = reader.DryRunEntry(
+    single = billing.DryRunEntry(
         path=tmp_config.input_dir / "one.txt",
         output_path=tmp_config.output_dir / "one.wav",
         char_count=5,
         chunk_count=1,
         output_exists=False,
     )
-    multi = reader.DryRunEntry(
+    multi = billing.DryRunEntry(
         path=tmp_config.input_dir / "many.txt",
         output_path=tmp_config.output_dir / "many.wav",
         char_count=9000,
@@ -922,10 +838,10 @@ def test_run_read_dry_run_char_count_matches_what_read_bills(
     filepath = tmp_config.input_dir / "article.txt"
     filepath.write_text(raw, encoding="utf-8")
 
-    entries = reader.plan_dry_run([filepath], tmp_config)
+    entries = billing.plan_dry_run([filepath], tmp_config)
 
     assert len(entries) == 1
-    expected = len(reader.convert_numbers_to_words(reader.remove_citations(raw)))
+    expected = len(billing.convert_numbers_to_words(billing.remove_citations(raw)))
     assert entries[0].char_count == expected
     assert expected < len(raw)
 
@@ -1582,17 +1498,8 @@ def test_wait_for_enter_swallows_eof() -> None:
 
 
 # ---------------------------------------------------------------------------
-# format_monthly_total / run_usage
+# run_usage
 # ---------------------------------------------------------------------------
-
-
-def test_format_monthly_total_zero_and_nonzero() -> None:
-    """Test the rendered line for a zero total and for a nonzero total's percentage rounding."""
-    zero = reader.format_monthly_total({"current_month": "2026-09", "total_chars": 0})
-    nonzero = reader.format_monthly_total({"current_month": "2026-09", "total_chars": 850_000})
-
-    assert zero == "[2026-09] Total characters logged this month: 0 | 0%"
-    assert nonzero == "[2026-09] Total characters logged this month: 850,000 | 85%"
 
 
 def test_run_usage_prints_the_same_line_read_prints(
@@ -1608,7 +1515,7 @@ def test_run_usage_prints_the_same_line_read_prints(
 
     result = reader.run_usage(config=tmp_config)
 
-    expected = reader.format_monthly_total(reader.get_monthly_total(tmp_config.usage_log_path))
+    expected = billing.format_monthly_total(reader.get_monthly_total(tmp_config.usage_log_path))
     assert result == 0
     assert capsys.readouterr().out == expected + "\n"
 
@@ -1618,35 +1525,6 @@ def test_run_usage_prints_the_same_line_read_prints(
 # ---------------------------------------------------------------------------
 
 SCOTUS_GUIDE = PronunciationGuide.from_mapping({"SCOTUS": "Scotus"})
-
-
-def test_prepare_text_applies_guide_before_numbers() -> None:
-    """Test that the guide runs on the article as written, and citations/numbers still convert."""
-    result = reader.prepare_text("SCOTUS (Smith, 2020) spent $1,300 million.", SCOTUS_GUIDE)
-
-    assert "Scotus" in result
-    assert "1.3 billion dollars" in result
-    assert "SCOTUS" not in result
-    assert "Smith" not in result
-
-
-def test_prepare_text_default_guide_matches_old_pipeline() -> None:
-    """Test that, with no guide, prepare_text is exactly the pre-guide pipeline."""
-    raw = "A claim (Smith, 2020) with a footnote[1]."
-
-    assert reader.prepare_text(raw) == reader.convert_numbers_to_words(reader.remove_citations(raw))
-
-
-def test_plan_dry_run_counts_guide_expansion(tmp_config: StarlingConfig) -> None:
-    """Test that the dry-run character count is the length of the guide-substituted text."""
-    guide = PronunciationGuide.from_mapping({"SCOTUS": "the Supreme Court"})
-    filepath = tmp_config.input_dir / "article.txt"
-    filepath.write_text("SCOTUS.", encoding="utf-8")
-
-    entries = reader.plan_dry_run([filepath], tmp_config, guide=guide)
-
-    assert entries[0].char_count == len(reader.prepare_text("SCOTUS.", guide))
-    assert entries[0].char_count == len("the Supreme Court.")
 
 
 def test_process_file_synthesizes_substituted_text(

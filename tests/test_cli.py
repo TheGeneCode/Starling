@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
+import pickle
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -17,6 +18,9 @@ import starling.cli
 import starling.update_check
 from starling.cli import ICON_CREDIT, apply_default_command, build_parser, main
 from starling.reader import ReadOptions
+
+if TYPE_CHECKING:
+    from starling.config import StarlingConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -553,6 +557,33 @@ def test_capture_terminal_import_is_light() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "False False"
+
+
+def test_summarize_queue_does_not_import_reader(tmp_config: StarlingConfig) -> None:
+    """
+    Capture's queue summary loads `starling.billing`, never the Google stack (subprocess).
+
+    Through `starling.reader` it cost 1-2 s, during which terminal capture did not poll the
+    clipboard and the capture window froze. The config crosses the boundary as a pickle.
+    """
+    (tmp_config.input_dir / "a.txt").write_text("An article worth $1,300 million.", "utf-8")
+    code = (
+        "import pickle, sys\n"
+        "from starling.capture_session import summarize_queue\n"
+        "summary = summarize_queue(pickle.loads(sys.stdin.buffer.read()))\n"
+        "heavy = ('starling.reader', 'google.cloud.texttospeech', 'grpc')\n"
+        "loaded = [m for m in heavy if m in sys.modules]\n"
+        "print(len(summary.articles), ','.join(loaded))\n"
+    )
+    result = subprocess.run(  # noqa: S603 - fixed argv built from literals above
+        [sys.executable, "-c", code],
+        input=pickle.dumps(tmp_config),
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    assert result.stdout.decode().split() == ["1"]
 
 
 def test_console_script_is_declared_in_pyproject() -> None:

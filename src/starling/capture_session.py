@@ -2,7 +2,7 @@
 The capture state every front end shares: what was copied, what is queued, what it will cost.
 
 Importing this module has no side effects and imports neither tkinter nor pyperclip;
-`summarize_queue` imports `starling.reader` on first call.
+`summarize_queue` imports `starling.billing` on first call, and never `starling.reader`.
 """
 
 from __future__ import annotations
@@ -191,7 +191,7 @@ class QueueSummary:
     articles: tuple[QueuedArticle, ...]
     month: str  # "YYYY-MM", from get_monthly_total
     month_chars: int  # already logged this month
-    allowance: int  # reader.FREE_TIER_CHARACTERS
+    allowance: int  # billing.FREE_TIER_CHARACTERS
     warning: str = ""  # non-empty when counts are approximate (guide failed to load)
 
     @property
@@ -207,9 +207,10 @@ class QueueSummary:
 
 def summarize_queue(config: StarlingConfig) -> QueueSummary:
     """Measure the input directory the way `read` would bill it. Never calls Google."""
-    # Imported here, not at module top: reader pulls in google-cloud-texttospeech (~0.8 s,
-    # backlog #9). Front ends call this only after their first paint.
-    from starling.reader import (  # noqa: PLC0415
+    # billing, never reader: reader pulls in google-cloud-texttospeech (1-2 s, during which
+    # capture was not watching the clipboard). Still lazy, so num2words (~45 ms) loads after
+    # the front end's first paint.
+    from starling.billing import (  # noqa: PLC0415
         FREE_TIER_CHARACTERS,
         get_monthly_total,
         plan_dry_run,

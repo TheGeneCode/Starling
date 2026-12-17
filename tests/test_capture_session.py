@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from starling import reader
+from starling import billing
 from starling.capture_session import (
     FILENAME_MAX_LENGTH,
     PREVIEW_MAX_LENGTH,
@@ -167,7 +167,7 @@ def test_summarize_queue_counts_like_dry_run(tmp_config: StarlingConfig) -> None
     (tmp_config.input_dir / "a.txt").write_text("First article about $5 billion.", "utf-8")
 
     summary = summarize_queue(tmp_config)
-    entries = reader.plan_dry_run(
+    entries = billing.plan_dry_run(
         sorted(tmp_config.input_dir.glob("*.txt")), tmp_config, guide=EMPTY_GUIDE
     )
 

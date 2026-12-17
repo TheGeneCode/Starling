@@ -468,24 +468,6 @@
                 }
             }
         ],
-        "./tests/test_reader_pipeline.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 41,
-                    "endColumn": 45,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 41,
-                    "endColumn": 45,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./tests/test_update_check.py": [
             {
                 "code": "reportArgumentType",

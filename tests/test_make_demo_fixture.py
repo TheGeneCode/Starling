@@ -5,7 +5,7 @@ scripts/ is not an importable package (see the ``import_script`` fixture in
 conftest.py), so every test here loads the module fresh from its file path.
 
 Focus areas: the fixture's chunk-count invariants are re-verified against the
-*real* ``starling.reader.split_text_into_chunks`` (not hand-computed) so a
+*real* ``starling.billing.split_text_into_chunks`` (not hand-computed) so a
 future change to the chunking regex or byte cap is caught here rather than
 silently producing a boring/broken demo screenshot; and the usage-log date
 arithmetic is checked across month boundaries and leap years.
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from starling import reader
+from starling import billing, reader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 # Designed chunk counts per _ARTICLES entry, in declaration order. Pinned here
 # independently of the module's own docstring claim so a regression in either
-# the fixture's text-generation helpers or reader.split_text_into_chunks trips
+# the fixture's text-generation helpers or billing.split_text_into_chunks trips
 # this test, not just the docstring comment.
 _EXPECTED_CHUNK_COUNTS: dict[str, int] = {
     "civic-primer": 1,
@@ -86,7 +86,7 @@ def test_build_fixture_chunk_counts_match_designed_invariant(
     demo_fixture.build_fixture(tmp_path)
     for stem, expected_count in _EXPECTED_CHUNK_COUNTS.items():
         body = (tmp_path / "input" / f"{stem}.txt").read_text(encoding="utf-8")
-        chunks = reader.split_text_into_chunks(body)
+        chunks = billing.split_text_into_chunks(body)
         assert len(chunks) == expected_count, f"{stem}: expected {expected_count} chunk(s)"
 
 
@@ -103,7 +103,7 @@ def test_build_fixture_civic_primer_exploits_the_oversized_single_sentence_quirk
     """
     demo_fixture.build_fixture(tmp_path)
     body = (tmp_path / "input" / "civic-primer.txt").read_text(encoding="utf-8")
-    chunks = reader.split_text_into_chunks(body)
+    chunks = billing.split_text_into_chunks(body)
     assert len(chunks) == 1
     assert len(chunks[0].encode("utf-8")) > 4500
 

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import starling
+import starling.billing
 import starling.capture
 import starling.config
 import starling.reader
@@ -65,9 +66,6 @@ def test_reader_exposes_pure_helpers() -> None:
     """Test that reader exposes all expected pure helper functions."""
     reader = starling.reader
     helpers = [
-        "remove_citations",
-        "convert_numbers_to_words",
-        "split_text_into_chunks",
         "wav_pcm_frames",
         "combine_audio_chunks",
         "get_monthly_total",
@@ -93,12 +91,25 @@ def test_reader_exposes_pipeline_functions() -> None:
         "archive_file",
         "confirm_overwrite",
         "spinner_running",
-        "plan_dry_run",
-        "format_monthly_total",
     ]
     for name in functions:
         assert hasattr(reader, name), f"Missing function: {name}"
         assert callable(getattr(reader, name)), f"Not callable: {name}"
+
+
+def test_billing_exposes_counting_helpers() -> None:
+    """Test that billing exposes the Google-free helpers `read` and capture both count with."""
+    functions = [
+        "remove_citations",
+        "convert_numbers_to_words",
+        "prepare_text",
+        "split_text_into_chunks",
+        "get_monthly_total",
+        "format_monthly_total",
+        "plan_dry_run",
+    ]
+    for name in functions:
+        assert callable(getattr(starling.billing, name, None)), f"Missing function: {name}"
 
 
 def test_reader_log_paths_come_from_config() -> None:
