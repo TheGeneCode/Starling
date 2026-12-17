@@ -201,3 +201,46 @@ def test_dependabot_groups_actions_and_uv() -> None:
     assert 'package-ecosystem: "github-actions"' in text
     assert 'package-ecosystem: "uv"' in text
     assert text.count("groups:") == 2
+
+
+_MACOS_EXCLUDE: Final = re.compile(r"^\s*- os: (\$\{\{ .+ \}\})\s*$", re.MULTILINE)
+
+
+def _eval_macos_exclude(expression: str, event_name: str) -> str:
+    """
+    Evaluate the macOS exclude expression for one event.
+
+    GitHub's ``&&``/``||`` return an operand like Python's ``and``/``or``, so a literal
+    translation reproduces the ``cond && '' || x`` pitfall faithfully.
+    """
+    inner = expression.removeprefix("${{ ").removesuffix(" }}")
+    python = (
+        inner.replace("github.event_name", "event_name")
+        .replace("&&", " and ")
+        .replace("||", " or ")
+    )
+    assert re.fullmatch(r"[\w\s()!='\-]+", python), f"unexpected syntax: {python!r}"
+    result = eval(python, {"__builtins__": {}}, {"event_name": event_name})  # noqa: S307
+    assert isinstance(result, str)
+    return result
+
+
+def test_ci_macos_legs_run_only_on_schedule_or_dispatch() -> None:
+    """Hosted macOS capacity is starved: push, PR and the release gate must not queue on it."""
+    text = _CI.read_text(encoding="utf-8")
+    assert re.search(r"^  schedule:$", text, re.MULTILINE), "no schedule: macOS would never run"
+    assert re.search(r"^  workflow_dispatch:$", text, re.MULTILINE), "no manual macOS run"
+    assert "group: ci-${{ github.event_name }}-${{ github.ref }}" in text, (
+        "concurrency group lacks event_name: a push would cancel the weekly macOS run"
+    )
+    found = _MACOS_EXCLUDE.findall(text)
+    assert len(found) == 1, f"expected exactly one os exclude expression: {found}"
+    expected = {
+        "push": "macos-latest",
+        "pull_request": "macos-latest",
+        "workflow_call": "macos-latest",
+        "schedule": "",
+        "workflow_dispatch": "",
+    }
+    for event_name, outcome in expected.items():
+        assert _eval_macos_exclude(found[0], event_name) == outcome, event_name

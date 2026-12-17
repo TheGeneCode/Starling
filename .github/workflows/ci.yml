@@ -6,6 +6,12 @@ on:
   pull_request:
   # release.yml calls this workflow as its `ci` job and only builds when every job here passes.
   workflow_call:
+  # The only triggers that run the macOS legs (see the matrix exclude). GitHub disables a
+  # schedule after 60 days without repository activity; workflow_dispatch still works then.
+  schedule:
+    # 09:41 UTC Sundays: weekend, off the hour, when hosted macOS capacity is least contended.
+    - cron: "41 9 * * 0"
+  workflow_dispatch:
 
 # No secrets are referenced anywhere in this workflow. genekit is a public repository
 # resolved over anonymous https://, so unlike MeadowLark there is no GENEKIT_TOKEN and
@@ -15,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # event_name keeps a push to main from cancelling the weekly macOS run on the same ref.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +40,14 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
         # The requires-python floor and the newest version in `classifiers`.
         python-version: ["3.12", "3.15"]
+        exclude:
+          # macOS legs run only on schedule/workflow_dispatch, never on push, PR or release.
+          # Hosted macOS capacity ran short from Nov 2026: legs queued for up to an hour or
+          # ended `cancelled` after ~15 min with no runner (0 steps), which held PRs and the
+          # v0.4.0 release. continue-on-error does not help: it forgives `failure`, not
+          # `cancelled`. Allow-list, so a new trigger defaults to no macOS. The condition must
+          # yield 'macos-latest' to exclude; `cond && '' || x` would always yield x.
+          - os: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 'macos-latest' || '' }}
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
