@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Final
 from genekit.atomic_write import atomic_write_text
 
 from starling import __version__
-from starling.config import load_settings
+from starling.config import checkout_root, load_settings
 
 if TYPE_CHECKING:
     from typing import TextIO
@@ -254,9 +254,11 @@ def maybe_notify_update(stream: TextIO | None = None) -> None:
 
 def _maybe_notify_update(stream: TextIO) -> None:
     """Unguarded body of :func:`maybe_notify_update`."""
-    # A source checkout has no release to compare against, and normalize_version("dev")
-    # is empty anyway -- bail before touching the filesystem at all.
+    # No version to compare: bail before touching the filesystem at all.
     if APP_VERSION == DEV_VERSION or not normalize_version(APP_VERSION):
+        return
+    # A checkout is updated with git, not by installing a release.
+    if checkout_root() is not None:
         return
     if not update_check_enabled():
         return

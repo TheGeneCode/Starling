@@ -202,12 +202,23 @@ def settings_file() -> Path:
     return base / SETTINGS_DIR_NAME / ENV_FILENAME
 
 
-def checkout_env_file(package_dir: Path = _PACKAGE_DIR) -> Path | None:
-    """Return the repo-root ``.env`` path when running from a ``src``-layout checkout, else None."""
+def checkout_root(package_dir: Path = _PACKAGE_DIR) -> Path | None:
+    """
+    Return the repo root when running from a ``src``-layout checkout, else None.
+
+    The package version cannot answer this: ``uv sync`` installs a checkout editable with
+    real metadata, so it reports a release number just as an installed copy does.
+    """
     src = package_dir.parent
     if src.name == "src" and (src.parent / "pyproject.toml").is_file():
-        return src.parent / ENV_FILENAME
+        return src.parent
     return None
+
+
+def checkout_env_file(package_dir: Path = _PACKAGE_DIR) -> Path | None:
+    """Return the repo-root ``.env`` path when running from a checkout, else None."""
+    root = checkout_root(package_dir)
+    return None if root is None else root / ENV_FILENAME
 
 
 def legacy_env_file(package_dir: Path = _PACKAGE_DIR) -> Path | None:

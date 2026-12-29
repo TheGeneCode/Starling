@@ -3,6 +3,18 @@
 Closed items moved out of [`../BACKLOG.md`](../BACKLOG.md), which holds open work only.
 Newest first. Issue numbers stay permanent; grep this folder for the number.
 
+### 22. The update check runs from a source checkout, despite the README — filed 2026-12-10
+
+The README (§ Updates) says the check is skipped in a source checkout. `_maybe_notify_update`
+(`src/starling/update_check.py`) skips only when `APP_VERSION == "dev"`, which needs
+`PackageNotFoundError` in `starling/__init__.py`. `uv sync` installs the checkout editable with
+real metadata, so `__version__` is the release number (checked 2026-12-10: `0.3.0`) and every
+`uv run starling` in the checkout hits GitHub weekly. Fix: skip when running from a checkout,
+reusing `config.checkout_env_file`'s `src`-layout test, or reword the README.
+
+Closed 2026-12-28. `_maybe_notify_update` also returns when `config.checkout_root()` finds a
+`src`-layout checkout; `checkout_env_file` now builds on the same function.
+
 ### 21. `CLAUDE.md` cites a seam that no longer exists — filed 2026-12-10
 
 `.claude/CLAUDE.md`, "Injectable seams", gives `CaptureWindow(clipboard_read=pyperclip.paste,

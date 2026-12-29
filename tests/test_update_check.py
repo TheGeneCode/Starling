@@ -13,6 +13,13 @@ import pytest
 import requests
 
 import starling.update_check as uc
+from starling import config
+
+
+@pytest.fixture(autouse=True)
+def installed_copy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Act as an installed copy: the suite runs from a checkout, where the check is skipped."""
+    monkeypatch.setattr(uc, "checkout_root", lambda: None)
 
 
 def _response(status_code: int = 200, json_body: Any = None) -> Mock:
@@ -460,6 +467,32 @@ class TestMaybeNotifyUpdate:
         assert stream.getvalue() == ""
         assert captured_threads == []
         assert not state_file.exists()
+
+    def test_maybe_notify_skipped_in_checkout_with_release_version(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        clean_env: None,
+        tmp_path: Path,
+        state_file: Path,
+        captured_threads: list[MagicMock],
+    ) -> None:
+        """An editable install has a real version, so "dev" alone does not catch a checkout."""
+        (tmp_path / "pyproject.toml").touch()
+        package = tmp_path / "src" / "starling"
+        monkeypatch.setattr(uc, "checkout_root", lambda: config.checkout_root(package))
+        monkeypatch.setattr(uc, "APP_VERSION", "0.1.0")
+        uc.write_state(state_file, {"latest_version": "v9.9.9"})
+        stream = io.StringIO()
+
+        uc.maybe_notify_update(stream=stream)
+
+        assert stream.getvalue() == ""
+        assert captured_threads == []
+        assert uc.read_state(state_file) == {"latest_version": "v9.9.9"}
+
+    def test_checkout_root_default_finds_this_checkout(self) -> None:
+        """`installed_copy` hides the no-argument call the check makes, so assert it here."""
+        assert config.checkout_root() == Path(__file__).resolve().parents[1]
 
     def test_maybe_notify_opt_out_false(
         self,

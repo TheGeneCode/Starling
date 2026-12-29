@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `starling capture` watches the clipboard from the moment it starts. Its queue summary
   loaded the Google Text-to-Speech libraries, so for the first 1–2 seconds the terminal did
   not see copies and the capture window froze.
+- The weekly update check is skipped in a source checkout, as the README says. A checkout set
+  up with `uv sync` reports a release version, so the check ran there too.
 
 ## [0.4.0] - 2026-12-14
 
