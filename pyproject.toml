@@ -39,7 +39,7 @@ dependencies = [
     "google-cloud-texttospeech>=2.38.0,<3",
     "num2words>=0.5.13",
     "pyperclip>=1.11.0",
-    "python-dotenv>=1.2.4",
+    "python-dotenv>=1.2.5",
     "requests>=2.34.2",
     # Direct reference, not `[tool.uv.sources]`: uv sources are development-only config
     # and are ignored for transitive and direct-URL requirements, so a plain
@@ -58,11 +58,11 @@ starling = "starling.cli:main"
 
 [dependency-groups]
 dev = [
-    "basedpyright>=1.40.2",
+    "basedpyright>=1.40.3",
     "pillow>=13.0.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.8",
 ]
 
 [build-system]
