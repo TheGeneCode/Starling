@@ -15,8 +15,12 @@ tts_usage.log
 
 # Local planning documents
 /plans
-# Agent notes for future plans: internal, kept local (docs/BACKLOG.md and FUTURE-IDEAS.md stay public as the roadmap)
+# Maintainer's working notes: kept local, not published
 /docs/plan-notes.md
+/docs/BACKLOG.md
+/docs/FUTURE-IDEAS.md
+/docs/ENGINEERING-IMPROVEMENTS.md
+/docs/archive/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
